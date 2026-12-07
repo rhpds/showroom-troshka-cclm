@@ -24,6 +24,7 @@
 *** xref:01-advance.adoc#understanding_memory[Understanding Memory Overcommit]
 *** xref:01-advance.adoc#verifying_memory[Verifying Memory Overcommit]
 *** xref:01-advance.adoc#enable_mem_overcommit[Enable Memory Overcommit]
+*** xref:01-advance.adoc#overcommit_exclusion[Running Memory Overcommit with a VM Excluded]
 ** xref:01-advance.adoc#_hot_plug[Hot-Plug]
 *** xref:01-advance.adoc#cpu_mem[Adding CPU and Memory]
 *** xref:01-advance.adoc#add_disk[Adding a Hotplug Disk]

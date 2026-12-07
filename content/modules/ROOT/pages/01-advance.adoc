@@ -613,19 +613,162 @@ oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-1 -o json | jq '.
 +
 NOTE: This is less than the _2048MiB_ being utilized by the VM, and is basically 1/4 of the requested memory 512MiB + **overhead** required to run the VM.
 
-=== Running Memory Overcommit with Virtual Machine excluded
+[[overcommit_exclusion]]
+=== Running Memory Overcommit with a VM Excluded
 
-"Not every VM should swap — your latency-sensitive DB stays on real RAM."
+Not every VM should swap — your latency-sensitive database stays on real RAM. There is no per-VM on/off checkbox for overcommit; whether a VM participates is controlled by how it declares its memory and the resulting *QoS class*. Two levers, use either or both:
 
-There's no on/off checkbox — opt-out is controlled by QoS class and how the VM declares memory. Two levers (use either/both):
+* *Declare memory with `resources.requests.memory` instead of `memory.guest`.* A VM that defines memory via `spec.template.spec.domain.resources.requests.memory` is excluded from overcommit — its request is honored as-is. A VM that uses `spec.template.spec.domain.memory.guest` participates in cluster overcommit. This is also the #1 "why isn't overcommit working on this VM?" gotcha.
+* *Make the VM Guaranteed QoS by setting memory requests equal to limits.* Swap resources are only assigned to *Burstable* QoS VM pods — *Guaranteed* VM pods never swap.
 
-Use requests.memory instead of memory.guest. A VM that defines memory via spec.domain.resources.requests.memory is excluded from overcommit (its request is honored as-is). A VM that uses spec.domain.memory.guest participates in overcommit. This is also the #1 "why isn't overcommit working on this VM?" gotcha.
-Make it Guaranteed QoS (set memory requests == limits). Swap is only assigned to Burstable QoS VM pods — Guaranteed VMs never swap.
-View it (GUI): Virtualization → VirtualMachines → [vm] → Configuration → Scheduling (QoS / dedicated resources), or VirtualMachines → [vm] → YAML.
-View it (YAML): spec.template.spec.domain.memory.guest (participates) vs spec.template.spec.domain.resources.requests.memory (excluded); check the running pod's class at VirtualMachines → [vm] → Pod → YAML → status.qosClass (Guaranteed = won't swap).
+Unlike *overcommit-vm-1*, which was pre-provisioned for you, *overcommit-vm-2* does not exist yet — you will create it with both levers applied, then verify the difference against *overcommit-vm-1*, which participates in overcommit.
 
-Trade-off to mention: a Guaranteed VM has its swap ceiling at 0 and a hard memory cap — so under node memory pressure it has nowhere to spill and is the one that gets OOM-killed first. Excluding a VM protects it from swapping, not from contention. "Burstable bends, Guaranteed breaks."
-VMware hook: "Like pinning a VM's memory reservation so it never balloons/swaps — but know it forfeits the safety valve the others get."
+*Create the virtual machine*
+
+. Confirm the memory density setting is still enabled at *200%* from the previous exercise before proceeding.
+
+. In the OpenShift Console, switch to the *over-commit* project, then click *Create VirtualMachine* and select *From YAML*.
++
+// TODO(image): exercise2/overcommit-vm2-create-yaml.png — Create VirtualMachine > From YAML dialog with the pasted manifest visible.
+// image::exercise2/overcommit-vm2-create-yaml.png[title="Create overcommit-vm-2 from YAML", link=self, window=blank, width=100%]
+
+. Paste the following manifest and click *Create*. The `resources` block is what matters: memory is declared with `requests.memory` (not `memory.guest`) and an equal `limits.memory`, which applies both levers at once:
++
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: overcommit-vm-2
+  namespace: over-commit
+spec:
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        app: overcommit-vm-2
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        devices:
+          disks:
+          - disk:
+              bus: virtio
+            name: rootdisk
+          - disk:
+              bus: virtio
+            name: cloudinitdisk
+          interfaces:
+          - masquerade: {}
+            name: default
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2048Mi
+          limits:
+            cpu: "1"
+            memory: 2048Mi
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - dataVolume:
+          name: overcommit-vm-2
+        name: rootdisk
+      - cloudInitNoCloud:
+          userData: |-
+            #cloud-config
+            user: redhat
+            password: redhat
+            chpasswd:
+              expire: false
+            ssh_pwauth: true
+        name: cloudinitdisk
+  dataVolumeTemplates:
+  - metadata:
+      name: overcommit-vm-2
+    spec:
+      sourceRef:
+        kind: DataSource
+        name: rhel10
+        namespace: openshift-virtualization-os-images
+      storage:
+        resources:
+          requests:
+            storage: 30Gi
+----
++
+TIP: You can also create the VM from the terminal by saving the manifest to a file and running `oc apply -f overcommit-vm-2.yaml`.
+
+. Start the VM by selecting it and pressing the *Play* button, and wait for the status to change to *Running*.
++
+// TODO(image): exercise2/overcommit-vm2-running.png — VM list showing overcommit-vm-1 and overcommit-vm-2 with overcommit-vm-2 Running.
+// image::exercise2/overcommit-vm2-running.png[title="overcommit-vm-2 Running", link=self, window=blank, width=100%]
+
+*Verify that the VM is excluded from overcommit*
+
+. With both VMs running, check the memory request on the *overcommit-vm-2* *virt-launcher* pod:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-2 -o json | jq '.items[0].spec.containers[0].resources.requests.memory'
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+"2048Mi"
+----
++
+NOTE: Unlike *overcommit-vm-1*, which requested only *1028Mi* for the same *2048Mi* of guest memory, the full *2048Mi* is requested here. The cluster `memoryOvercommitPercentage` was *not* applied to this VM: by declaring memory with `requests.memory`, the VM opted out of overcommit.
+
+. Check the QoS class of the *virt-launcher* pod:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-2 -o json | jq -r '.items[0].status.qosClass'
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+Guaranteed
+----
++
+Because memory requests equal memory limits (and CPU likewise), the pod runs as *Guaranteed* QoS — it will never be assigned swap.
+
+. Compare both VMs side by side:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pods -n over-commit -l vm.kubevirt.io/name -o custom-columns=POD:.metadata.name,QOS:.status.qosClass,MEM-REQUEST:.spec.containers[0].resources.requests.memory
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+NAME                                  QOS         MEM-REQUEST
+virt-launcher-overcommit-vm-1-vn868   Burstable   1028Mi
+virt-launcher-overcommit-vm-2-q4t7f   Guaranteed  2048Mi
+----
++
+NOTE: Pod names include a random suffix, so your output will differ slightly. The QoS class and memory requests are what matter: the participating VM is *Burstable* at half its memory, the excluded VM is *Guaranteed* at full memory.
+
+. You can cross-check in the console: open *overcommit-vm-2* and review the *YAML* tab to see `spec.template.spec.domain.resources.requests.memory` (excluded), versus `spec.template.spec.domain.memory.guest` on *overcommit-vm-1* (participates).
++
+// TODO(image): exercise2/overcommit-vm2-yaml-resources.png — overcommit-vm-2 YAML tab with the domain resources block visible.
+// image::exercise2/overcommit-vm2-yaml-resources.png[title="overcommit-vm-2 resources block", link=self, window=blank, width=100%]
+
+[NOTE]
+====
+A Guaranteed VM trades flexibility for predictability: its memory request doubles as a hard cap, and its swap ceiling is zero — so under node memory pressure it has nowhere to spill and is the first candidate to be OOM-killed. Excluding a VM protects it from *swapping*, not from *contention* — "Burstable bends, Guaranteed breaks."
+====
+
+[TIP]
+====
+Coming from VMware? This is like pinning a VM's memory reservation so it never balloons or swaps — but know that it forfeits the safety valve the other VMs get.
+====
 
 Congratulations, you have completed the Resource Management exercises!
 
@@ -636,7 +779,7 @@ Prior to moving on and to prevent any unexpected issues in the remainder of this
 oc patch hyperconverged -n openshift-cnv kubevirt-hyperconverged --type merge -p '{"spec":{"higherWorkloadDensity":{"memoryOvercommitPercentage":100}}}'
 ----
 
-Also, please shut down the *overcommit-vm-1* virtual machine using the *Stop* button or the *Actions* menu in order to conserve lab resources.
+Also, please shut down the *overcommit-vm-1* and *overcommit-vm-2* virtual machines using the *Stop* button or the *Actions* menu in order to conserve lab resources. (You may additionally delete *overcommit-vm-2* if you no longer need it.)
 
 == Hot-Plug
 
