@@ -1,14 +1,14 @@
-= Environment
+= Overview
 
-Welcome to *Beyond the Basics: Operationalizing Red Hat OpenShift Virtualization*. In this lab you practice day-to-day virtual machine operations, scale and place workloads inside a cluster, automate common tasks with Ansible Automation Platform, Advance Cluster Managment (ACM,), Advance Cluster Security (ACS) and finish by live-migrating a VM across two nested OpenShift clusters.
+Welcome to *Beyond the Basics: Operationalizing Red Hat OpenShift Virtualization*. In this lab you practice day-to-day virtual machine operations, scale and place workloads inside a cluster, automate common tasks with Ansible Automation Platform, Advanced Cluster Management (ACM), Advanced Cluster Security (ACS) and finish by live-migrating a VM across two nested OpenShift clusters.
 
 *OpenShift Virtualization* brings virtual machines onto Kubernetes-based infrastructure so you can develop and deliver new applications, modernize existing ones, and run VMs, containers, and serverless functions together with Kubernetes-native tools.
 
 *Ansible Automation Platform* lets platform and DevOps teams create, manage, and scale automation across physical, cloud, virtual, and edge environments—driving consistency and compliance across infrastructure, networking, applications, storage, and security.
 
-*Advance Cluster Management* provides the multicluster hub, a central management console for managing multiple Kubernetes-based clusters across data centers, public clouds, and private clouds. You can use the hub to create Red Hat OpenShift Container Platform clusters on selected providers, or import existing Kubernetes-based clusters. After the clusters are managed, you can set compliance requirements to ensure that the clusters maintain the specified security requirements. You can also deploy business applications across your clusters.
+*Advanced Cluster Management* provides the multicluster hub, a central management console for managing multiple Kubernetes-based clusters across data centers, public clouds, and private clouds. You can use the hub to create Red Hat OpenShift Container Platform clusters on selected providers, or import existing Kubernetes-based clusters. After the clusters are managed, you can set compliance requirements to ensure that the clusters maintain the specified security requirements. You can also deploy business applications across your clusters.
 
-*Advance Cluster Security* protects your vital applications across build, deploy, and runtime. Our software deploys in your infrastructure and integrates with your DevOps tooling and workflows to deliver better security and compliance. The policy engine includes hundreds of built-in controls to enforce DevOps and security best practices, industry standards such as CIS Benchmarks and National Institute of Standards Technology (NIST) guidelines, configuration management of both containers and Kubernetes, and runtime security.
+*Advanced Cluster Security* protects your vital applications across build, deploy, and runtime. Our software deploys in your infrastructure and integrates with your DevOps tooling and workflows to deliver better security and compliance. The policy engine includes hundreds of built-in controls to enforce DevOps and security best practices, industry standards such as CIS Benchmarks and National Institute of Standards Technology (NIST) guidelines, configuration management of both containers and Kubernetes, and runtime security.
 
 Together, these products give you a single place to host and operate the workloads in your data center.
 
@@ -22,14 +22,14 @@ Together, these products give you a single place to host and operate the workloa
 [[contentcovered]]
 == What Content is Covered in this Lab?
 
-=== *Basics* 
+=== *Basics*
   - Create a project
   - Explore OpenShift Virtualization UI
   - Create a Linux Virtual Machine
   - Administer Virtual Machines
   - Control Virtual Machine State
 
-=== *Core Operators*
+=== *Advanced Operators*
   - Live Migration
   - Resource Management
   - Hot-Plug
@@ -38,19 +38,21 @@ Together, these products give you a single place to host and operate the workloa
   - Fencing
   - Real World Scaling
 
-=== *Advance*
-==== *Multi-Cluster*
+=== *Multi-Cluster*
   - Verify Sync Controllers
-  - CCLM Concepts
+  - CCLM without ACM (hands-on MTV migration)
   - CCLM with ACM
+  - Governance with ACM policies
+  - Known Issues
 
-==== *Security*
+=== *Security & Compliance*
   - Run compliance scans
   - Apply NetworkPolicies to block VM egress
+  - Prepare VMs for ACS vulnerability scanning (VSOCK)
   - Review RHACS/RHACM security integration for multi-cluster governance
   - Configure audit logging and compliance reporting
 
-==== *Ansible*
+=== *Ansible Automation*
   - Create dynamic inventory from OpenShift VMs
   - Automate VM lifecycle
   - Patch VMs
@@ -106,8 +108,6 @@ Log in from the Cluster Terminal with:
 oc login -u {openshift_cluster_admin_username} -p {openshift_cluster_admin_password} --server={openshift_api_server_url}
 ----
 
-For dual-cluster CLI work without re-logging in, see xref:02-terminal.adoc[Cluster Terminal] (`source` / `destination` contexts).
-
 [[aapaccess]]
 === Ansible Automation Platform
 
@@ -115,6 +115,39 @@ Your Ansible Automation Platform console is available {aap_controller_web_url}[h
 
 * *User:* {aap_controller_admin_user}
 * *Password:* {aap_controller_admin_password}
+
+[[cluster_terminal]]
+=== Cluster Terminal
+
+The *OpenShift Cluster Terminal* tab opens a shell inside the showroom as an unprivileged lab user (`{user}`). The OpenShift CLI (`oc`) is pre-installed and kubeconfigs for *both* clusters are already configured — there is no bastion host.
+
+Confirm access and list the pre-configured contexts:
+
+[source,sh,role=execute]
+----
+oc whoami
+oc config get-contexts
+----
+
+You should see contexts named after each cluster (typically `source` and `destination`).
+
+Switch between clusters:
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get nodes -o wide
+----
+
+[source,sh,role=execute]
+----
+oc config use-context destination
+oc get nodes -o wide
+----
+
+Source shows three Ready nodes (SNO + two workers). Destination shows a single SNO node.
+
+Use the *Source Console* and *Destination Console* tabs for the OpenShift web UIs, and the *Cluster Terminal* for the CLI steps in the Multi-Cluster module.
 
 == Clusters
 
@@ -207,3 +240,48 @@ Also on *source* for day-2 modules:
 * Node Health Check **0.12.1** + Self Node Remediation **0.13.1**
 * Kube Descheduler **5.4.3**
 * Cluster and network observability (COO, Loki, Network Observability)
+
+[[acronyms]]
+== Acronyms
+
+Terms used in this lab. Expanded on first use in each page where practical; this list is the lookup if a short form appears alone.
+
+|===
+| Acronym | Meaning
+
+| CCLM
+| Cross-Cluster Live Migration — live-migrating VMs between OpenShift clusters
+
+| CNV
+| Container Native Virtualization — OpenShift Virtualization (KubeVirt-based)
+
+| HCO
+| HyperConverged — the `HyperConverged` custom resource in `openshift-cnv` (managed by the HyperConverged Operator). Live-migration settings live here.
+
+| MTV
+| Migration Toolkit for Virtualization — UI/API for planning VM migrations (built on Forklift)
+
+| Forklift
+| Upstream Konveyor project that powers MTV (providers, maps, plans)
+
+| ODF
+| OpenShift Data Foundation — storage operators; this lab uses *external* mode against shared Ceph
+
+| SNO
+| Single Node OpenShift — one node acting as control plane and worker
+
+| NAD
+| NetworkAttachmentDefinition — Multus secondary network (here: `lm-network` for live migration)
+
+| MCG
+| Multicloud Object Gateway — NooBaa object storage component of ODF (optional in this lab)
+
+| L2
+| Layer-2 network segment — shared broadcast domain (the `migration` network)
+
+| RHACS
+| Red Hat Advanced Cluster Security for Kubernetes — Kubernetes-native workload security (StackRox-based)
+
+| RHACM
+| Red Hat Advanced Cluster Management for Kubernetes — multi-cluster fleet management
+|===

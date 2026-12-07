@@ -23,14 +23,18 @@ site.yml                              # Antora playbook (must be named site.yml)
 content/
   antora.yml                          # component descriptor — name MUST be "modules"
   modules/ROOT/
-    nav.adoc
+    nav.adoc                          # one nav entry per page
     pages/
-      index.adoc                      # overview
-      01-environment.adoc             # topology / networks
-      02-terminal.adoc                # dual-cluster terminal
-      …                                # day-2 / balancing modules
-      12-verify-sync.adoc             # sync controllers
-      13-cclm-concepts.adoc           # CCLM concepts + MTV migration
+      index.adoc                      # overview: intro, environment, cluster access, acronyms
+      00-basics.adoc                  # projects, VM creation, lifecycle state
+      01-advance.adoc                 # live migration, resource mgmt, hot-plug, affinity,
+                                      # descheduler, fencing, real world scaling
+      02-multicluster.adoc            # sync controllers, CCLM concepts, MTV migration,
+                                      # known issues
+      03-security.adoc                # compliance scans, NetworkPolicies, RHACS/RHACM
+      04-ansible.adoc                 # AAP hands-on (inventory, lifecycle, patching,
+                                      # hot-plug) + lab wrap-up
+    assets/images/                    # per-module image folders
 ```
 
 ## Notes

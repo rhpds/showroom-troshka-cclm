@@ -1,8 +1,13 @@
-= Advance Operators for OpenShift Virtualization
+= Advanced Operators for OpenShift Virtualization
+
+[NOTE]
+====
+Estimated time to complete this module: *~2 hours*.
+====
 
 == Introduction
 
-The Advance Operators section covers the essential operational features and advanced capabilities that make OpenShift Virtualization production-ready. These operators and features enable you to manage VM workloads at scale, ensure optimal resource utilization, maintain high availability, and implement sophisticated scheduling strategies.
+The Advanced Operators section covers the essential operational features and advanced capabilities that make OpenShift Virtualization production-ready. These operators and features enable you to manage VM workloads at scale, ensure optimal resource utilization, maintain high availability, and implement sophisticated scheduling strategies.
 
 .*What You'll Learn*
 
@@ -427,7 +432,7 @@ image::exercise2/pod-cpu-details.png[title="Confirm number of CPUs", link=self, 
 [[understanding_memory]]
 === Understanding Memory Overcommit
 
-Prior to the release of OpenShift 4.21, based on Kubernetes 1.21, there was not a generally available native SWAP implementation in Kubernetes. In earlier releases OpenShift Virtualization worked around this lack of feature availability by utilizing the *wasp-agent* add-on.
+Prior to the release of OpenShift 4.21, based on Kubernetes 1.34, there was not a generally available native SWAP implementation in Kubernetes. In earlier releases OpenShift Virtualization worked around this lack of feature availability by utilizing the *wasp-agent* add-on.
 
 Refer to the https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/postinstallation-configuration#virt-using-wasp-agent-to-configure-higher-vm-workload-density_virt-configuring-higher-vm-workload-density[wasp-agent component documentation] for more information.
 
@@ -458,7 +463,7 @@ or, with 150% overcommit
 ====
 Memory overhead per virtual machine ≈ (0.002 × requested memory) + 218 MiB + 8 MiB × (number of vCPUs) + 16 MiB × (number of graphics devices) + (additional memory overhead)
 
-Please see the section on https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/installing#memory-overhead_preparing-cluster-for-virt[virtual machine memory overhead^] in the OpenShift Virtualization docs.
+Please see the section on https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/installing#memory-overhead_preparing-cluster-for-virt[virtual machine memory overhead^] in the OpenShift Virtualization docs.
 ====
 
 [[verifying_memory]]
@@ -608,19 +613,162 @@ oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-1 -o json | jq '.
 +
 NOTE: This is less than the _2048MiB_ being utilized by the VM, and is basically 1/4 of the requested memory 512MiB + **overhead** required to run the VM.
 
-=== Running Memory Overcommit with Virtual Machine excluded
+[[overcommit_exclusion]]
+=== Running Memory Overcommit with a VM Excluded
 
-"Not every VM should swap — your latency-sensitive DB stays on real RAM."
+Not every VM should swap — your latency-sensitive database stays on real RAM. There is no per-VM on/off checkbox for overcommit; whether a VM participates is controlled by how it declares its memory and the resulting *QoS class*. Two levers, use either or both:
 
-There's no on/off checkbox — opt-out is controlled by QoS class and how the VM declares memory. Two levers (use either/both):
+* *Declare memory with `resources.requests.memory` instead of `memory.guest`.* A VM that defines memory via `spec.template.spec.domain.resources.requests.memory` is excluded from overcommit — its request is honored as-is. A VM that uses `spec.template.spec.domain.memory.guest` participates in cluster overcommit. This is also the #1 "why isn't overcommit working on this VM?" gotcha.
+* *Make the VM Guaranteed QoS by setting memory requests equal to limits.* Swap resources are only assigned to *Burstable* QoS VM pods — *Guaranteed* VM pods never swap.
 
-Use requests.memory instead of memory.guest. A VM that defines memory via spec.domain.resources.requests.memory is excluded from overcommit (its request is honored as-is). A VM that uses spec.domain.memory.guest participates in overcommit. This is also the #1 "why isn't overcommit working on this VM?" gotcha.
-Make it Guaranteed QoS (set memory requests == limits). Swap is only assigned to Burstable QoS VM pods — Guaranteed VMs never swap.
-View it (GUI): Virtualization → VirtualMachines → [vm] → Configuration → Scheduling (QoS / dedicated resources), or VirtualMachines → [vm] → YAML.
-View it (YAML): spec.template.spec.domain.memory.guest (participates) vs spec.template.spec.domain.resources.requests.memory (excluded); check the running pod's class at VirtualMachines → [vm] → Pod → YAML → status.qosClass (Guaranteed = won't swap).
+Unlike *overcommit-vm-1*, which was pre-provisioned for you, *overcommit-vm-2* does not exist yet — you will create it with both levers applied, then verify the difference against *overcommit-vm-1*, which participates in overcommit.
 
-Trade-off to mention: a Guaranteed VM has its swap ceiling at 0 and a hard memory cap — so under node memory pressure it has nowhere to spill and is the one that gets OOM-killed first. Excluding a VM protects it from swapping, not from contention. "Burstable bends, Guaranteed breaks."
-VMware hook: "Like pinning a VM's memory reservation so it never balloons/swaps — but know it forfeits the safety valve the others get."
+*Create the virtual machine*
+
+. Confirm the memory density setting is still enabled at *200%* from the previous exercise before proceeding.
+
+. In the OpenShift Console, switch to the *over-commit* project, then click *Create VirtualMachine* and select *From YAML*.
++
+// TODO(image): exercise2/overcommit-vm2-create-yaml.png — Create VirtualMachine > From YAML dialog with the pasted manifest visible.
+// image::exercise2/overcommit-vm2-create-yaml.png[title="Create overcommit-vm-2 from YAML", link=self, window=blank, width=100%]
+
+. Paste the following manifest and click *Create*. The `resources` block is what matters: memory is declared with `requests.memory` (not `memory.guest`) and an equal `limits.memory`, which applies both levers at once:
++
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: overcommit-vm-2
+  namespace: over-commit
+spec:
+  runStrategy: Manual
+  template:
+    metadata:
+      labels:
+        app: overcommit-vm-2
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        devices:
+          disks:
+          - disk:
+              bus: virtio
+            name: rootdisk
+          - disk:
+              bus: virtio
+            name: cloudinitdisk
+          interfaces:
+          - masquerade: {}
+            name: default
+        resources:
+          requests:
+            cpu: "1"
+            memory: 2048Mi
+          limits:
+            cpu: "1"
+            memory: 2048Mi
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - dataVolume:
+          name: overcommit-vm-2
+        name: rootdisk
+      - cloudInitNoCloud:
+          userData: |-
+            #cloud-config
+            user: redhat
+            password: redhat
+            chpasswd:
+              expire: false
+            ssh_pwauth: true
+        name: cloudinitdisk
+  dataVolumeTemplates:
+  - metadata:
+      name: overcommit-vm-2
+    spec:
+      sourceRef:
+        kind: DataSource
+        name: rhel10
+        namespace: openshift-virtualization-os-images
+      storage:
+        resources:
+          requests:
+            storage: 30Gi
+----
++
+TIP: You can also create the VM from the terminal by saving the manifest to a file and running `oc apply -f overcommit-vm-2.yaml`.
+
+. Start the VM by selecting it and pressing the *Play* button, and wait for the status to change to *Running*.
++
+// TODO(image): exercise2/overcommit-vm2-running.png — VM list showing overcommit-vm-1 and overcommit-vm-2 with overcommit-vm-2 Running.
+// image::exercise2/overcommit-vm2-running.png[title="overcommit-vm-2 Running", link=self, window=blank, width=100%]
+
+*Verify that the VM is excluded from overcommit*
+
+. With both VMs running, check the memory request on the *overcommit-vm-2* *virt-launcher* pod:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-2 -o json | jq '.items[0].spec.containers[0].resources.requests.memory'
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+"2048Mi"
+----
++
+NOTE: Unlike *overcommit-vm-1*, which requested only *1028Mi* for the same *2048Mi* of guest memory, the full *2048Mi* is requested here. The cluster `memoryOvercommitPercentage` was *not* applied to this VM: by declaring memory with `requests.memory`, the VM opted out of overcommit.
+
+. Check the QoS class of the *virt-launcher* pod:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pod -n over-commit -l vm.kubevirt.io/name=overcommit-vm-2 -o json | jq -r '.items[0].status.qosClass'
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+Guaranteed
+----
++
+Because memory requests equal memory limits (and CPU likewise), the pod runs as *Guaranteed* QoS — it will never be assigned swap.
+
+. Compare both VMs side by side:
++
+[,shell,role="execute wrap",subs="attributes"]
+----
+oc get pods -n over-commit -l vm.kubevirt.io/name -o custom-columns=POD:.metadata.name,QOS:.status.qosClass,MEM-REQUEST:.spec.containers[0].resources.requests.memory
+----
++
+[,shell,role=wrap,subs="attributes"]
+.Output
+----
+NAME                                  QOS         MEM-REQUEST
+virt-launcher-overcommit-vm-1-vn868   Burstable   1028Mi
+virt-launcher-overcommit-vm-2-q4t7f   Guaranteed  2048Mi
+----
++
+NOTE: Pod names include a random suffix, so your output will differ slightly. The QoS class and memory requests are what matter: the participating VM is *Burstable* at half its memory, the excluded VM is *Guaranteed* at full memory.
+
+. You can cross-check in the console: open *overcommit-vm-2* and review the *YAML* tab to see `spec.template.spec.domain.resources.requests.memory` (excluded), versus `spec.template.spec.domain.memory.guest` on *overcommit-vm-1* (participates).
++
+// TODO(image): exercise2/overcommit-vm2-yaml-resources.png — overcommit-vm-2 YAML tab with the domain resources block visible.
+// image::exercise2/overcommit-vm2-yaml-resources.png[title="overcommit-vm-2 resources block", link=self, window=blank, width=100%]
+
+[NOTE]
+====
+A Guaranteed VM trades flexibility for predictability: its memory request doubles as a hard cap, and its swap ceiling is zero — so under node memory pressure it has nowhere to spill and is the first candidate to be OOM-killed. Excluding a VM protects it from *swapping*, not from *contention* — "Burstable bends, Guaranteed breaks."
+====
+
+[TIP]
+====
+Coming from VMware? This is like pinning a VM's memory reservation so it never balloons or swaps — but know that it forfeits the safety valve the other VMs get.
+====
 
 Congratulations, you have completed the Resource Management exercises!
 
@@ -631,8 +779,7 @@ Prior to moving on and to prevent any unexpected issues in the remainder of this
 oc patch hyperconverged -n openshift-cnv kubevirt-hyperconverged --type merge -p '{"spec":{"higherWorkloadDensity":{"memoryOvercommitPercentage":100}}}'
 ----
 
-Also, please shut down the *overcommit-vm-1* virtual machine using the *Stop* button or the *Actions* menu in order to conserve lab resources.
-===
+Also, please shut down the *overcommit-vm-1* and *overcommit-vm-2* virtual machines using the *Stop* button or the *Actions* menu in order to conserve lab resources. (You may additionally delete *overcommit-vm-2* if you no longer need it.)
 
 == Hot-Plug
 
@@ -651,7 +798,7 @@ One of the benefits of running workloads on virtual machines is the fact that th
 
 In this exercise, we will add additional CPU and Memory resources to a Virtual Machine by changing the Virtual Machine's Instance Type. You will start with an existing VM that has a single vCPU and 2 GiB of memory, and modify it to have 2 vCPU and 4 GiB of memory.
 
-. Let's get started by powering on the *hot-plug-vm-1* virtual machine in the *hot-plug* namespace. Click on *VirtualMachines* then expand the *hot-plug* namespace and click on the VM. Once selected click the *Play* button to *Start* the virtual machine.
+. Let's get started by powering on the *hot-plug-vm1* virtual machine in the *hot-plug* namespace. Click on *VirtualMachines* then expand the *hot-plug* namespace and click on the VM. Once selected click the *Play* button to *Start* the virtual machine.
 +
 image::exercise3/03-image-cpu-000.png[title="Start the VM", link=self, window=blank, width=100%]
 
@@ -747,7 +894,6 @@ oc get pods -n hot-plug
 .Output
 ----
 NAME                                READY   STATUS      RESTARTS   AGE
-NAME                               READY   STATUS      RESTARTS   AGE
 hp-volume-jgxbg                    1/1     Running     0          6m19s
 virt-launcher-hot-plug-vm1-8jlpw   2/2     Running     0          47m
 ----
@@ -844,7 +990,7 @@ NOTE: It's possible that the newly added network adapter is assigned another nam
 
 Congratulations, you have completed the Hot-Plug exercises!
 
-IMPORTANT: At the end of this module be sure to shut down the virtual machine *hot-plug-vm-1* that we were working with in order to conserve lab resources for future modules.
+IMPORTANT: At the end of this module be sure to shut down the virtual machine *hot-plug-vm1* that we were working with in order to conserve lab resources for future modules.
 
 == Affinity
 
@@ -946,7 +1092,7 @@ NOTE: This section of the lab will use the embedded terminal and a number of CLI
 
 . Both methods have benefits and drawbacks. In many production use cases, they will be used together.
 .. Editing the VM YAML requires a restart of the VM for the new labels to take effect. This is because the label on the VM must get passed down to the *virt-launcher* pod and that only happens after a restart.
-.. Using *oc label* is ephemeral and is lost after a VM restart. This is because the label is applied directly to the *virt-launcher* pod, with immediate effect, but not set on the VM object.
+.. Where you apply *oc label* matters: labeling the *VirtualMachineInstance* reaches the running *virt-launcher* pod immediately, but the label is lost after a VM restart because the VMI is recreated. Labeling the *VirtualMachine* object persists across restarts, but only reaches the *virt-launcher* pod after the next restart — the same reason editing the VM YAML requires a restart.
 
 . To make things permanent, we will use the embedded terminal to run some OpenShift CLI commands to set a label `app: fedora` on the *node-affinity-vm*.
 
@@ -1296,7 +1442,7 @@ IMPORTANT: Stop the *node-affinity-vm*, *pod-affinity-vm*, and *pod-anti-affinit
 
 === Introduction
 
-In Kubernetes, on which OpenShift is based, the default behavior when a node starts to feel pressure from a lack of physical resources (CPU/Memory) is to kill running workloads to free up those resources. It does this by using the kube-descheduler to evict pods and have them rescheduled on other nodes with more free resources.
+In Kubernetes, on which OpenShift is based, the default behavior when a node starts to feel pressure from a lack of physical resources (CPU/Memory) is to evict running workloads to free up those resources. The *kubelet* handles this node-level eviction: it terminates pods—lowest-priority and best-effort workloads first—once eviction thresholds are crossed, ordered by quality-of-service class, and controllers reschedule the evicted pods onto other nodes with more free resources. The *descheduler* covered in this section is an optional operator that goes further, proactively rebalancing workloads before a node gets that tight.
 
 In the case of a containerized application with many replicas this often isn't a problem, but in the case of a virtual machine which is a stateful workload, this behavior can lead to serious issues.
 
@@ -1333,7 +1479,7 @@ NOTE: PSI (Pressure Stall Information) is a Linux kernel feature that measures a
 
 NOTE: The following module contains advanced actions performed in the OpenShift CLI, please ensure you are logged into your cluster in the embedded terminal to the right.
 
-. Let's begin this module by starting the *dynamic-schedule-vm1* virtual machine found in the *dynamic-schedule* namespace. This can be done either through the OpenShift console, or through the CLI in the embedded console with the following command:
+. Let's begin this module by starting the *dynamic-schedule-vm-1* virtual machine found in the *dynamic-schedule* namespace. This can be done either through the OpenShift console, or through the CLI in the embedded console with the following command:
 +
 [.wrap,console,role=execute]
 ----
@@ -1438,7 +1584,7 @@ oc -n dynamic-schedule-stress-test scale deployment stress-test --replicas=1
 oc get pods -n dynamic-schedule-stress-test -o wide
 ----
 
-. If you recall from the configuration earlier, the default descheduling interval is to assess the status of the cluster every 10 minutes. For the purposes of this lab, we want to decrease that interval so that we can observe it perform the descheduling action.
+. If you recall from the configuration earlier, the descheduler assesses the status of the cluster every hour (`deschedulingIntervalSeconds: 3600`). For the purposes of this lab, we want to decrease that interval so that we can observe it perform the descheduling action.
 
 . We can edit the kubedescheduler cluster resource to set the *deschedulingIntervalSeconds* to a lower value with the following command:
 +
@@ -1706,22 +1852,234 @@ image::exercise6/06-image-nodehealthcheck-vmrun.png[title="VM back running", lin
 
 Congratulations, you have completed the Fencing exercises!
 
-IMPORTANT: Be sure to *stop fencing-vm-1* when you complete this module to ensure that there are enough resources in the cluster to complete the other modules. You can perform this action through the OpenShift console by clicking the *Stop* button or using the *Actions* dropdown.
+IMPORTANT: Be sure to *stop fencing-vm1* when you complete this module to ensure that there are enough resources in the cluster to complete the other modules. You can perform this action through the OpenShift console by clicking the *Stop* button or using the *Actions* dropdown.
+
+[[real_world_scaling]]
+== Real World Scaling Scenario
+
+In this lab module we will be stepping through a scenario that is encountered by many virtualization administrators all over the world each day. We will place our systems under a high level of load, and then using the administrative tools we explored earlier, assess and remedy the situation through various methods including vertical and horizontal scaling of resources.
+
+NOTE: This module puts into practice the overcommit concepts from xref:#_resource_management[Resource Management]. Review that section first if CPU or memory overcommit is still unclear.
+
+=== Module Setup
+
+For this part of the lab we need to make sure that the *loadmaker* application is still running in the *windows-vms* project in our Red Hat OpenShift environment.
+
+. Using the left side navigation menu click on *Workloads* followed by *Deployments*.
+. Make sure to ensure you are in Project: *windows-vms*.
+. You should see one pod deployed here called *loadmaker*.
++
+image::module-02-real-world-scaling/01-select_loadmaker.png[title="Loadmaker Deployment", link=self, window=blank, width=100%]
++
+. Click on *loadmaker* and it will bring up the *Deployment details* page.
++
+image::module-02-real-world-scaling/02-deploy_details.png[title="Deployment Details", link=self, window=blank, width=100%]
++
+. Click on *Environment*, you will see a field for *REQUESTS_PER_SECOND*, change the value in the field to `75` if it is not already set, and click the *Save* button at the bottom.
++
+image::module-02-real-world-scaling/03-lm_pod_config.png[title="LM Pod Config", link=self, window=blank, width=100%]
++
+. Now lets go check on the VMs that we are generating load against.
+. On the left side navigation menu click on *Virtualization* and then *VirtualMachines*. Select the *windows-vms* project in the center column. You should see three virtual machines: *winweb01*, *winweb02*, and *database*.
++
+image::module-02-real-world-scaling/04-windows_vms.png[title="Windows VMs", link=self, window=blank, width=100%]
++
+IMPORTANT: At this point in the lab only *database* and *winweb01* should be powered on. If they are off, please power them on now. Do not power on *winweb02* for the time being.
+
+[[vm_resource_util]]
+=== Examining Resource Utilization on Virtual Machines
+
+The winweb01, winweb02, and database servers work together to provide a simple web-based application that load-balances web requests between the two web servers to reduce load and increase performance. At this time, only one webserver is up, and is now under high demand. In this lab section we will see horizontally scaling the webservers can help reduce load on the VMs, and how to diagnose this using metrics, and graphs that are native to OpenShift Virtualization.
+
+. Click on *winweb01* which should currently be running. This will bring you to the *VirtualMachine details* page.
++
+image::module-02-real-world-scaling/05-vm_details.png[title="VM Details", link=self, window=blank, width=100%]
++
+. Click on the *metrics* tab and take a quick look at the CPU utilization graph, it should be maxed out.
++
+image::module-02-real-world-scaling/06-vm_metrics.png[title="VM Metrics", link=self, window=blank, width=100%]
++
+. Click on the CPU graph itself to see an expanded version. You will notice that the load on the server is much higher than 1.0, which indicates 100% CPU utilization, and means that the webserver is severely overloaded at this time.
++
+image::module-02-real-world-scaling/07-cpu_util_load.png[title="CPU Utilization and Load", link=self, window=blank, width=100%]
+
+[[horz_scale_vm]]
+=== Horizontally Scaling VM Resources
+
+. Return to the list of virtual machines by clicking on *VirtualMachines* in the left side navigation menu, and click on the *winweb02* virtual machine. Notice the VM is still in the *Stopped* state. Use the *Play* button in the upper right corner to start the virtual machine.
++
+image::module-02-real-world-scaling/08-power_on.png[title="Power On Winweb02", link=self, window=blank, width=100%]
++
+. Return to the *Metrics* tab of the *winweb01* virtual machine, and click on it's *CPU* graph again. We should see the load begin to gradually come down.
++
+image::module-02-real-world-scaling/09-load_reducing.png[title="Load Reducing", link=self, window=blank, width=100%]
++
+. Add a query to also graph the load on *winweb02* at the same time by clicking the *Add query* button, and pasting the following syntax:
++
+[source,sh,role=execute]
+----
+sum(rate(kubevirt_vmi_cpu_usage_seconds_total{name='winweb02',namespace='windows-vms'}[5m])) BY (name, namespace)
+----
++
+. Click the *Run queries* button and examine the updated graph that appears.
++
+image::module-02-real-world-scaling/10-load_sharing.png[title="Load Sharing", link=self, window=blank, width=100%]
+
+We can see by examining the graphs that *winweb02* is now under much more load than *winweb01* but over the next 5 minutes or so the load will level out and balance on the two virtual machines.
+
+[[vert_scale_vm]]
+=== Vertically Scaling VM Resources
+
+Even with the load evening out on the VM's over a 5 minute interval, we can still see that they are under fairly high load. Without the ability to scale further horizontally the only option that remains is to scale vertically by adding CPU and Memory resources to the VMs. Luckily as covered in the Hot-Plug section of this module, this can be done by hot-plugging these resources, and not affect the workload as it's currently running.
+
+. Start by examining the graph on the metrics page from the previous section. You can set the refresh interval to the last 5 minutes with the dropdown in the upper left corner. Note that the load on the two virtual guests is holding steady near 1.0, which signifies that both guests are still pretty overwhelmed.
++
+image::module-02-real-world-scaling/11-balanced_load.png[title="Balanced Load", link=self, window=blank, width=100%]
++
+. Navigate back to the virtual machine list by clicking on *VirtualMachines* on the left side navigation menu, and click on *winweb01*.
++
+image::module-02-real-world-scaling/12-select_vm.png[title="Select VM", link=self, window=blank, width=100%]
++
+. Click on the *Configuration* tab for the VM, and under *VirtualMachine details* find the section for *CPU|Memory* and click the pencil icon to edit.
++
+image::module-02-real-world-scaling/13-edit_vm.png[title="Edit VM", link=self, window=blank, width=100%]
++
+. Increase the vCPUs to *4* and click the *Save* button.
++
+image::module-02-real-world-scaling/14-update_specs.png[title="Update Specs", link=self, window=blank, width=100%]
++
+. Click back on the *Overview* tab. You will see that the CPU | Memory section in the details has been updated to the new value, and that the CPU utilization on the guest gradually drops quite quickly.
++
+image::module-02-real-world-scaling/15-vm_new_spec.png[title="New VM Spec", link=self, window=blank, width=100%]
++
+. Repeat these steps for *winweb02*.
+. Once both vms are upgraded, click on *windows-vms* project. You will see that the CPU usage dropped dramatically.
++
+image::module-02-real-world-scaling/16-updated_usage.png[title="Updated Utilization", link=self, window=blank, width=100%]
++
+. Click on *winweb01* and then click on the *Metrics* tab and the *CPU* graph to view how the utilization graph now looks. You can also re-add the query from *winweb02* and see that both graphs came down quite rapidly after the resources on each guest were increased, and the load on each VM is so much less than before.
++
+image::module-02-real-world-scaling/17-updated_usage_verify.png[title="Verify Metrics", link=self, window=blank, width=100%]
+
+[[swap_mem]]
+=== Discussing Swap/Memory Overcommit
+
+NOTE: This section of the lab is just informative for what we may do in a scenario where we find ourselves out of physical cluster resources. Please read the following information.
+
+Some times you don't have the ability to increase CPU or memory resources to a specific workload because you have exhausted all of your physical resources. By default, OpenShift has an overcommit ratio of 10:1 for CPU, however memory in a Kubernetes environment is often a finite resource.
+
+When a normal kubernetes cluster encounters an out of memory scenario due to high workload resource utilization, it begins to kills pods indiscriminately. In a container-based application environment, this is usually mitigated by having multiple replicas of an application behind a load balancer service. The application stays available served by other replicas, and the killed pod is reassigned to a node with free resources.
+
+This doesn't work that well for virtual machine workloads which in most cases are not composed of many replicas, and need to be persistently available.
+
+If you have exhausted the physical resources in your cluster the traditional option is to scale the cluster, but many times this is much easier said than done. If you don't have a spare physical node on standby to scale, and have to order new hardware, you can often be delayed by procurement procedures or supply chain disruptions.
+
+One workaround for this is to temporarily enable SWAP/Memory Overcommit on your nodes so that you can buy time until the new hardware arrives, this allows for the worker nodes to SWAP and use hard disk space to write application memory. While writing to hard disk is much much slower than writing to system memory, it does allow to preserve workloads until additional resources can arrive.
+
+[[scaling_cluster]]
+=== Scaling a Cluster By Adding a Node
+
+The primary recourse when you have run out of physical resources on the cluster is the scale the cluster by adding additional worker nodes. This can then allow for workloads that are failing or cannot be assigned to be assigned successfully. This section of the lab is dedicated to just this idea, we will overload our cluster, and then add a new node to allow all VMs to run successfully.
+
+NOTE: In this lab environment we are not actually adding an additional physical node, we are simulating the behavior by having a node on standby which is tainted to not allow VM workloads. At the appropriate time we will remove this taint, thus simulating the addition a new node to our cluster.
+
+. In the left side navigation menu, click on *Virtualization* and then *VirtualMachines*.
+. Ensure that all VMs in *vms-aap-day2* and *windows-vms* projects are powered on.
++
+image::module-02-real-world-scaling/18-verify_oc.png[title="Verify Running VMs", link=self, window=blank, width=100%]
++
+. Click on the *mass-vms* project to list the virtual machines there. Click on *1 - 15 of 30* drop down and change it to *50 per page* to display all of the VMs.
++
+image::module-02-real-world-scaling/19-project_mass.png[title="Mass VMs Project", link=self, window=blank, width=100%]
++
+. Click on the Check box under the *Filter* dropdown to select all VMs in the project. Click on the *Actions* button and select *Start* from the dropdown menu.
++
+image::module-02-real-world-scaling/20-select_all_start.png[title="Start All VMs", link=self, window=blank, width=100%]
++
+. Once all of the VMs attempt to power on, there should be approximently 6-7 VMs that are currently in an error state.
++
+image::module-02-real-world-scaling/21-after_start.png[title="VMs After Startup", link=self, window=blank, width=100%]
++
+. Click on the number of errors to see an explanation for the error state.
++
+image::module-02-real-world-scaling/22-num_errors.png[title="Error Details", link=self, window=blank, width=100%]
++
+. Each of these VMs will show a *ErrorUnschedulable* in the status column, because the cluster is out of resources to schedule them.
+. In the left side navigation menu, click on *Compute* then click on *Nodes*. See that three of the worker nodes (nodes 2-4) have a large number of assigned pods, and a large amount of used memory, while worker node 1 is using much less by comparison.
++
+image::module-02-real-world-scaling/23-worker_nodes.png[title="Nodes", link=self, window=blank, width=100%]
++
+NOTE: In an OpenShift environment, the memory available is calculated based on memory requests submitted by each pod, in this way the memory a pod needs is guaranteed, even if the pod is not using that amount at the time. This is why each of these worker nodes are considered "full" even though they only show about 75% utilization when we look.
++
+. Click on worker node 2, you will be taken to the *Node details* page. Notice there are warnings about limited resources available on the node. You can also see the graph of memory utilization for the node, which shows the used memory in blue, and the requested amount as an orange dashed line as well.
++
+image::module-02-real-world-scaling/24-worker_node_2.png[title="Worker Node 2 Details", link=self, window=blank, width=100%]
++
+. Click on the *Pods* tab at the top, and in the search bar, type `virt-launcher` to search for VMs on the node.
++
+image::module-02-real-world-scaling/25-vms_on_node_2.png[title="VMs On Worker Node 2", link=self, window=blank, width=100%]
++
+. Now, click on *Nodes* in the left-side navigation menu, and then click on worker node 1 which will bring you to it's *Node details* page. Notice there are no CPU or Memory warnings currently on the node.
++
+image::module-02-real-world-scaling/26-worker_node_1.png[title="Worker Node 1 Details", link=self, window=blank, width=100%]
++
+. Click on the *Pods* tab at the top, and in the search bar, type `virt-launcher` to search VMs on the node. Notice that there are currently none.
++
+image::module-02-real-world-scaling/27-vms_on_node_1.png[title="VMs On Worker Node 1", link=self, window=blank, width=100%]
++
+. Click on the *Details* tab, and scroll down until you see the *Taints* section where there is one taint defined.
++
+image::module-02-real-world-scaling/28-node_details.png[title="Node Details", link=self, window=blank, width=100%]
++
+image::module-02-real-world-scaling/29-select_taints.png[title="Select Taints", link=self, window=blank, width=100%]
++
+. Click on the *pencil* icon to bring up a box to edit the current *Taint* on the node. When the box appears, click on the *-* next to the taint definition to remove it and click the *Save* button.
++
+image::module-02-real-world-scaling/30-remove_taint.png[title="Remove Taint", link=self, window=blank, width=100%]
++
+. Once the taint is removed, scroll back to the top and click on the *Pods* tab again and type `virt-launcher` into the search bar once more, you will see the unscheduleable VMs are being assigned to this node now.
++
+image::module-02-real-world-scaling/31-vms_node1_untainted.png[title="VMs On Worker Node 1", link=self, window=blank, width=100%]
++
+. Return to the list of VMs in the *mass-vms* project by clicking on *Virtualization* and then clicking on *VirtualMachines* in the left side navigation menu to see all of the VMs now running.
++
+image::module-02-real-world-scaling/32-mass_vms_running.png[title="Mass VMs Running", link=self, window=blank, width=100%]
+
+=== Real World Scaling Summary
+
+In this module you have worked as an OpenShift Virtualization administrator dealing with a high load scenario which you were able to remediate by horizontally and vertically scaling virtual machine resources. You also were able to solve an issue where you had run low on physical cluster resources and were unable to provision new virtual machines by scaling up your cluster to provide additional resources.
+
+[[scale_discussion]]
+=== Scale to the Moon: Discussion Scenarios
+
+This closing section is a discussion exercise for other scenarios you could expect to encounter—and likely solve—with OpenShift Virtualization and Ansible Automation Platform. Take a few minutes to discuss with a nearby lab mate who has also completed the lab. When you are ready, call over a proctor and pose your idea to them.
+
+==== Scenario 1: Fleet-wide deployment automation
+
+Automating virtual machine deployments across multiple managed OpenShift clusters using Red Hat Advanced Cluster Management for Kubernetes, Ansible Automation Platform, GitOps, and OpenShift Virtualization.
+
+==== Scenario 2: Event-driven hot-plug
+
+Using event-driven Ansible in Ansible Automation Platform to collect virtual machine metrics, then trigger automated hot-plug of resources when utilization hits certain thresholds.
+
+==== Scenario 3: Descheduler rebalancing
+
+Enabling the cluster descheduler in OpenShift so workloads automatically re-balance when new resources are available—for example after adding a node in the scaling scenario above, so overloaded nodes live-migrate VMs onto the new node.
 
 [[next_steps]]
 == Next Steps
 
-After completing the Core Operators modules, you'll be ready to explore:
+After completing the Advanced Operators module, you'll be ready for the rest of the lab:
 
-* **Advanced Topics** — Multi-cluster management with CCLM, security and compliance, and Ansible automation
-* **Custom Configurations** — Tailoring operators for specific organizational needs
-* **Production Deployment** — Implementing these patterns in production environments
+* **Multi-Cluster** — Verify sync controllers and live-migrate a running VM between clusters with CCLM and MTV
+* **Security & Compliance** — Compliance scans, NetworkPolicies, and RHACS/RHACM governance
+* **Ansible Automation** — Dynamic inventory, VM lifecycle, patching, and hot-plug automation with AAP
 
-Start with xref:05-live-migration.adoc[Live Migration] to begin learning core operational capabilities.
+Continue with xref:02-multicluster.adoc[Multi-Cluster Virtualization] to keep going.
 
 == Summary
 
-The Advance Operators section provides the operational foundations for managing OpenShift Virtualization at scale. These capabilities ensure:
+The Advanced Operators section provides the operational foundations for managing OpenShift Virtualization at scale. These capabilities ensure:
 
 * **High Availability** — Automatic failure detection and recovery
 * **Optimal Utilization** — Dynamic resource management and scheduling
