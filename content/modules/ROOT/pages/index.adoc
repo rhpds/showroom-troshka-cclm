@@ -114,6 +114,39 @@ Your Ansible Automation Platform console is available {aap_controller_web_url}[h
 * *User:* {aap_controller_admin_user}
 * *Password:* {aap_controller_admin_password}
 
+[[cluster_terminal]]
+=== Cluster Terminal
+
+The *OpenShift Cluster Terminal* tab opens a shell inside the showroom as an unprivileged lab user. The OpenShift CLI (`oc`) is pre-installed and kubeconfigs for *both* clusters are already configured — there is no bastion host.
+
+Confirm access and list the pre-configured contexts:
+
+[source,sh,role=execute]
+----
+oc whoami
+oc config get-contexts
+----
+
+You should see contexts named after each cluster (typically `source` and `destination`).
+
+Switch between clusters:
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get nodes -o wide
+----
+
+[source,sh,role=execute]
+----
+oc config use-context destination
+oc get nodes -o wide
+----
+
+Source shows three Ready nodes (SNO + two workers). Destination shows a single SNO node.
+
+Use the *Source Console* and *Destination Console* tabs for the OpenShift web UIs, and the *Cluster Terminal* for the CLI steps in the Multi-Cluster module.
+
 == Clusters
 
 |===
@@ -205,3 +238,48 @@ Also on *source* for day-2 modules:
 * Node Health Check **0.12.1** + Self Node Remediation **0.13.1**
 * Kube Descheduler **5.4.3**
 * Cluster and network observability (COO, Loki, Network Observability)
+
+[[acronyms]]
+== Acronyms
+
+Terms used in this lab. Expanded on first use in each page where practical; this list is the lookup if a short form appears alone.
+
+|===
+| Acronym | Meaning
+
+| CCLM
+| Cross-Cluster Live Migration — live-migrating VMs between OpenShift clusters
+
+| CNV
+| Container Native Virtualization — OpenShift Virtualization (KubeVirt-based)
+
+| HCO
+| HyperConverged — the `HyperConverged` custom resource in `openshift-cnv` (managed by the HyperConverged Operator). Live-migration settings live here.
+
+| MTV
+| Migration Toolkit for Virtualization — UI/API for planning VM migrations (built on Forklift)
+
+| Forklift
+| Upstream Konveyor project that powers MTV (providers, maps, plans)
+
+| ODF
+| OpenShift Data Foundation — storage operators; this lab uses *external* mode against shared Ceph
+
+| SNO
+| Single Node OpenShift — one node acting as control plane and worker
+
+| NAD
+| NetworkAttachmentDefinition — Multus secondary network (here: `lm-network` for live migration)
+
+| MCG
+| Multicloud Object Gateway — NooBaa object storage component of ODF (optional in this lab)
+
+| L2
+| Layer-2 network segment — shared broadcast domain (the `migration` network)
+
+| RHACS
+| Red Hat Advanced Cluster Security for Kubernetes — Kubernetes-native workload security (StackRox-based)
+
+| RHACM
+| Red Hat Advanced Cluster Management for Kubernetes — multi-cluster fleet management
+|===

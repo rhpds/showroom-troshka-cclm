@@ -16,25 +16,9 @@ These capabilities enable organizations to:
 
 * How to verify and configure sync controllers for cluster synchronization
 * Cross-Cluster Live Migration (CCLM) concepts and architecture
-* Implementing CCLM between OpenShift Virtualization clusters
+* Live-migrating a running VM from the *source* cluster to the *destination* cluster with Migration Toolkit for Virtualization (MTV)
+* How known environment quirks are diagnosed and resolved
 * Integrating CCLM with Red Hat Advanced Cluster Management
-* Managing multi-cluster virtualization governance and compliance
-
-== Module Overview
-
-=== Cross Cluster Live Migration
-
-Cross-Cluster Live Migration (CCLM) enables moving running virtual machines from one OpenShift cluster to another without stopping the guest operating system. This module covers:
-
-* How CCLM works — Architecture and data flow
-* Prerequisites for CCLM (network, storage, cluster configuration)
-* Migration Toolkit for Virtualization (MTV) UI navigation
-* Configuring providers and network maps
-* Creating and executing migration plans
-* Verifying migrations on destination clusters
-* Best practices and considerations for production use
-
-Understanding CCLM concepts is essential before implementing migrations between clusters.
 
 == Key Concepts
 
@@ -94,18 +78,20 @@ Using CCLM to implement automated recovery strategies for business continuity.
 
 === Multi-Cluster Communication
 
+In this environment, both clusters attach to the *same external Ceph* backend via OpenShift Data Foundation (ODF), and talk to each other over a dedicated *migration L2 network* (`172.16.100.0/24`) with MetalLB service IPs:
+
 [source]
 ----
-Cluster 1 (Source)              Cluster 2 (Destination)
+Cluster 1 (source)               Cluster 2 (destination)
 ┌─────────────────────┐        ┌─────────────────────┐
 │ Sync Controller     │◄──────►│ Sync Controller     │
 │ MTV Provider        │        │ MTV Provider        │
 │ Running VM          │        │ Network & Storage   │
 └─────────────────────┘        └─────────────────────┘
         ▲                               ▲
-        │         Shared Storage        │
+        │   Shared external Ceph (ODF)  │
         └───────────────────────────────┘
-              (NFS/iSCSI/etc)
+         + migration L2 (Submariner / MetalLB)
 ----
 
 === CCLM Workflow
@@ -142,10 +128,9 @@ Cluster 1 (Source)              Cluster 2 (Destination)
 * Memory transfer time scales with VM memory size
 * Disk migration time varies by storage backend and disk size
 * Minimize workload I/O during migration for faster completion
-.*Topics Covered*
 
 [[prerequisites]]
-==== Prerequisites
+== Prerequisites
 
 * Access to at least two OpenShift clusters with OpenShift Virtualization installed
 * Network connectivity between clusters (low-latency preferred for migration)
@@ -154,40 +139,221 @@ Cluster 1 (Source)              Cluster 2 (Destination)
 * Red Hat Advanced Cluster Management (ACM) installed (for ACM integration)
 * Understanding of Kubernetes cluster networking and storage
 
-=== Cross Cluster Live Migration without ACM
+For the CLI steps below, use the *Cluster Terminal* (see xref:index.adoc#cluster_terminal[Cluster Terminal]) — kubeconfigs for both clusters are pre-configured as the `source` and `destination` contexts.
 
-Red Hat Advanced Cluster Management (ACM) provides centralized policy management, governance, and automation for multi-cluster environments. Integration with CCLM enables:
+[[verify_sync]]
+== Verify Sync Controllers
 
-* Centralized migration orchestration across clusters
-* Policy-based VM placement and migration decisions
-* Automated failover and disaster recovery
-* Multi-cluster compliance and governance
-* Workload management across geographically distributed clusters
-* Integration with backup and recovery solutions
+Decentralized live migration depends on `virt-synchronization-controller` pods talking to each other over the *migration* L2 (MetalLB service IPs), and on `virt-handler` having a migration-network address via the `lm-network` NetworkAttachmentDefinition (NAD).
 
-=== Cross Cluster Live Migration with ACM
+Run these checks from the *Cluster Terminal*. When verification looks good, continue to xref:#cclm_concepts[Cross-Cluster Live Migration] for concepts and the MTV hands-on migration.
 
-==== Discover Destination Cluster
-Red Hat Advanced Cluster Management (ACM) provides centralized policy management, governance, and automation for multi-cluster environments. Integration with CCLM enables:
+=== HyperConverged live-migration config
 
-* Centralized migration orchestration across clusters
-* Policy-based VM placement and migration decisions
-* Automated failover and disaster recovery
-* Multi-cluster compliance and governance
-* Workload management across geographically distributed clusters
-* Integration with backup and recovery solutions
+On *both* clusters:
 
-This module covers implementing CCLM within an ACM-managed environment.
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get hyperconverged -n openshift-cnv -o yaml | grep -A20 liveMigrationConfig
+----
 
-=== *Add Governance from ACM*
+Confirm `network: lm-network` (or the configured migration network name) and that decentralized live migration is enabled on the HyperConverged resource (HCO) in `openshift-cnv`.
+
+Repeat with `oc config use-context destination`.
+
+=== Sync controller pods
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get pods -n openshift-cnv -l app=virt-synchronization-controller -o wide
+----
+
+[source,sh,role=execute]
+----
+oc config use-context destination
+oc get pods -n openshift-cnv -l app=virt-synchronization-controller -o wide
+----
+
+Pods should be `Running`. Their service endpoints should land in the MetalLB migration pools (`172.16.100.100`–`.109` on source, `.200`–`.209` on destination).
+
+=== Migration network IPs on virt-handler
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get pods -n openshift-cnv -l kubevirt.io=virt-handler -o wide
+----
+
+Handlers should show secondary addresses from the `lm-network` whereabouts ranges (source `.224/28`, destination `.240/28`).
+
+=== Cross-cluster reachability (optional)
+
+From a source sync-controller pod, TCP connect to the destination sync endpoint on port `9185`. Successful connect means the migration L2 and MetalLB advertisement are healthy.
+
+[NOTE]
+====
+If sync pods flap or the LB IP does not stick, see xref:#known_issues[Known Issues] (`sync-role=leader`).
+====
+
+[[cclm_concepts]]
+== Cross-Cluster Live Migration (CCLM)
+
+Cross-cluster live migration builds on *decentralized live migration*, an advanced form of the xref:01-advance.adoc#storage_mig[storage live migration] covered in the Advanced Operators page. It lets you move a running *VirtualMachine* between namespaces in one cluster, or between remote OpenShift clusters.
+
+This Troshka environment is set up for a real dual-cluster migration: you will migrate a seed VM from the *source* cluster to the *destination* cluster with Migration Toolkit for Virtualization (MTV). Complete xref:#verify_sync[Verify Sync Controllers] before the hands-on steps below. The interactive Arcade demo at the end is optional context and does not replace the MTV exercise.
+
+CCLM is useful when you need to:
+
+* *Balance workloads* — Move VMs from a busy cluster to one with spare capacity.
+* *Facilitate maintenance* — Evacuate VMs from a cluster that needs upgrades or shutdown without interrupting services.
+* *Expedite restores* — Restore to a temporary location, then migrate VMs back to their original namespace and storage with less downtime.
+
+[[how_cclm]]
+=== How does it work?
+
+The migration involves two *VirtualMachineInstances* and two *VirtualMachineInstanceMigration* objects. Like a storage live migration, disk contents are coordinated with the receiving *VirtualMachine*. The key difference is that the receiving VM has a completely separate *VirtualMachineInstance*. A dedicated synchronization controller in the `openshift-cnv` namespace keeps source and target *VirtualMachineInstance* status in sync so the guest can finish migrating.
+
+In this lab MTV drives that flow across clusters: providers, network maps, and storage maps point at the shared Ceph backend and the migration L2 network so disk ownership can transfer without copying data over the migration path.
+
+[[prereqs]]
+=== Prerequisites
+
+Unlike in-cluster live migration, CCLM needs a few extra pieces (already configured on Troshka):
+
+* Migration Toolkit for Virtualization (MTV) with `feature_ocp_live_migration` enabled on the *ForkliftController*.
+* The `decentralizedLiveMigration` feature gate enabled on the *HyperConverged* custom resource (both clusters).
+* Shared external storage (Ceph RBD via ODF), Submariner, MetalLB, and the migration L2 / `lm-network` NAD — confirm these in xref:#verify_sync[Verify Sync Controllers].
+
+[[mtv_ui]]
+=== Open the MTV UI
+
+. Open the *Source Console* tab.
+. In the left navigation, go to *Migration* → *Plans for virtualization* (MTV plugin). If the plugin is missing, wait for the MTV operator to finish installing, then refresh.
+
+You can also drive the same flow from the *Destination Console*; providers are configured cross-cluster on both sides.
+
+[[mtv_providers]]
+=== Confirm providers and maps
+
+From the Cluster Terminal (source context):
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get providers.forklift.konveyor.io -A
+oc get networkmaps.forklift.konveyor.io -A
+oc get storagemaps.forklift.konveyor.io -A
+----
+
+Expect:
+
+* An OpenShift provider for the local cluster and a remote provider pointing at destination (and the reverse on the destination cluster).
+* A NetworkMap (typically pod network → pod network).
+* A StorageMap targeting the shared external Ceph RBD storage class (`ocs-external-storagecluster-ceph-rbd` / Troshka equivalent).
+
+[[mtv_seed_vm]]
+=== Identify a seed VM
+
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get vm -n source-cluster
+oc get vmi -n source-cluster
+----
+
+Pick a running VM (for example the seeded demo workload). Note its name and namespace.
+
+[[mtv_plan]]
+=== Create a migration plan
+
+In the MTV UI on the *source* cluster:
+
+. *Create plan* → select the source provider / namespace / VM(s).
+. Choose the *destination* OpenShift provider and target namespace (`destination-cluster`).
+. Confirm the NetworkMap and StorageMap.
+. Set migration type to *Live* (warm / live — not cold cutover-only).
+. Start the plan.
+
+Watch plan progress in the UI. Disk ownership should transfer via the shared Ceph backend; memory and guest state move over the migration network.
+
+[[mtv_verify]]
+=== Verify on destination
+
+[source,sh,role=execute]
+----
+oc config use-context destination
+oc get vm,vmi -n destination-cluster
+----
+
+The VM should appear `Running` on destination. On source, the original VM/VMI should be gone (or stopped, depending on plan settings).
+
+[[mtv_ping]]
+=== Optional: ping test during migration
+
+If the seed VM has a guest network, open a console and run a continuous ping to a peer while the plan runs — the guest should keep responding across the handoff when live migration succeeds.
+
+[[cclm_arcade]]
+=== Interactive Demo (optional)
+
+After you complete the MTV migration above, you can optionally click through this Arcade demo for a related RHACM fleet-management walkthrough. The embedded demo shows a cross-cluster live migration between two remote OpenShift Virtualization clusters managed by Red Hat Advanced Cluster Management for Kubernetes.
+
+++++
+<!--ARCADE EMBED START--><div style="position: relative; padding-bottom: calc(52.9167% + 41px); height: 0px; width: 100%;"><iframe src="https://demo.arcade.software/kCWUcu3QY39Hfa1lNpRu?embed&embed_mobile=tab&embed_desktop=inline&show_copy_link=true" title="Whats New in OpenShift 4.21: Cross-cluster Live Migration" frameborder="0" loading="lazy" webkitallowfullscreen mozallowfullscreen allowfullscreen allow="clipboard-write" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; color-scheme: light;" ></iframe></div><!--ARCADE EMBED END-->
+++++
+
+[[cclm_with_acm]]
+== CCLM with ACM
+
+Red Hat Advanced Cluster Management (ACM) adds fleet-level control on top of CCLM: centralized migration orchestration, policy-based VM placement and migration decisions, automated failover for disaster recovery, and multi-cluster compliance and governance.
+
+A security-focused walkthrough of governing VM workloads at fleet scale — compliance policies, NetworkPolicies as code, audit logging, and RHACS integration — is covered in xref:03-security.adoc#advanced_cluster_security[Advanced Cluster Security with RHACM and RHACS] on the Security & Compliance page.
+
+[[known_issues]]
+== Known Issues
+
+Quirks observed in the reference RHDP CCLM environment and the Troshka nested lab. Check these first when a demo step fails.
+
+=== `sync-role=leader` / MetalLB stickiness
+
+`virt-synchronization-controller` elects a leader and expects a stable MetalLB service IP on the migration network. If the LoadBalancer IP flaps or the wrong pod advertises:
+
+* Confirm the MetalLB `IPAddressPool` covers the intended migration range (source `172.16.100.100`–`.109`, destination `.200`–`.209`).
+* Check that only one sync controller holds `sync-role=leader`.
+* Restarting the non-leader sync pod is usually safe; avoid deleting the MetalLB speaker pods mid-migration.
+
+=== Stale VMI after a failed migration
+
+A failed or cancelled MTV live migration can leave a VirtualMachineInstance in a stuck state on source or destination:
+
+[source,sh,role=execute]
+----
+oc get vmi -A
+oc describe vmi <name> -n <namespace>
+----
+
+Typical recovery: delete the stale VMI (not necessarily the VM), confirm the PVC is still healthy on the shared Ceph StorageClass, then re-start the VM or re-create the migration plan.
+
+=== Nested NIC name (`enp2s0` vs `enp3s0`)
+
+On Troshka (KubeVirt nested), the migration NIC is typically `enp2s0`. The bare-metal RHDP reference often uses `enp3s0`. NNCP / nmstate manifests in this lab already target the Troshka layout — do not copy `enp3s0` from older production notes without checking:
+
+[source,sh,role=execute]
+----
+oc debug node/<node> -- chroot /host ip -br link
+----
+
+=== Shared Ceph / StorageMap not Ready
+
+If MTV StorageMaps stay `NotReady`, verify each nested cluster can reach the external mon endpoint and that the ODF external connection secret matches the Troshka project Ceph export (`mon-host` on the host network, lab mon on `.4:3300` inside the project network).
+
+=== Submariner / broker connectivity
+
+Cross-cluster provider discovery and some control-plane paths use Submariner. If providers show `ConnectionTestFailed`, check Submariner gateway pods and that the broker CA/token on the joining cluster matches the source broker.
 
 == Summary
 
-The Multi-Cluster section provides the capabilities needed to manage virtual workloads across multiple OpenShift Virtualization clusters. These advanced features enable:
+You verified the sync controllers and migration network on both clusters, then used MTV to live-migrate a running VM from *source* to *destination* — the core CCLM workflow. If a step fails, check xref:#known_issues[Known Issues], or revisit xref:#verify_sync[Verify Sync Controllers].
 
-* **Business Continuity** — Disaster recovery through automated cross-cluster migration
-* **Geographic Distribution** — Workload placement across regions for latency and compliance
-* **Centralized Governance** — ACM integration for consistent policy enforcement
-* **Zero-Downtime Operations** — Migrate workloads without interrupting services
-
-Mastery of multi-cluster virtualization enables enterprise-grade infrastructure resilience and global workload management.  Proceed to the security module to explore advanced VM operations.
+These multi-cluster capabilities enable enterprise-grade infrastructure resilience: disaster recovery through automated cross-cluster migration, workload placement across regions, centralized governance through ACM, and zero-downtime operations. Proceed to the security module to explore advanced VM operations.

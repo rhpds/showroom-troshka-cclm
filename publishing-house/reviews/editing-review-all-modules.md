@@ -1,12 +1,30 @@
 # Editorial Review — showroom-troshka-cclm (all modules)
 
+> **Round 2 applied (content restoration):** C3 and C4 fixed — all lost hands-on content recovered
+> from `7ea7131^` and folded into the 5-page architecture (index + 00–04 only, every task on one
+> of the five content pages, subsections independent). H3 fixed by the `02-multicluster.adoc` rewrite.
+> Details: 04-ansible regained Credentials, Dynamic Inventory, Alerts/Graphs/Logs, VM Lifecycle,
+> Patching, and Hot-Plug hands-on sections (from `04-day-to-day-ansible.adoc`, ~660 lines, all 70
+> `module-01-day-to-day/` images verified present) plus a Lab Wrap-Up (from `conclusion.adoc`);
+> 02-multicluster regained Verify Sync Controllers, the full CCLM/MTV walkthrough, and Known Issues
+> (from `12-verify-sync.adoc`, `13-cclm-concepts.adoc`, `15-known-issues.adoc`), with the duplicated
+> paragraphs, empty ACM section, NFS/iSCSI diagram, and orphaned `*Topics Covered*` line replaced;
+> 01-advance regained Real World Scaling (from `07-real-world-scaling.adoc`, "Remove this page-RC"
+> marker dropped) and the Scale-to-the-Moon discussion scenarios (from `16-scale-to-the-moon.adoc`);
+> index.adoc regained the Cluster Terminal section (from `02-terminal.adoc`) and an Acronyms
+> reference (from `glossary.adoc`). Nav rewritten for the restored anchors. Small typos fixed in
+> restored text (authenication, vms-app-day2, Restrat, menut, Password missing colon).
+> Verified: build **0 errors** (31 warnings, all expected attribute injections); every image path
+> referenced by restored content exists; all rendered nav links resolve; built site is exactly
+> 6 pages (index + 00–04).
+> **Still open:** H4–H7, M1–M10 (except M2 partially: single nav label now), L1–L5.
+>
 > **Round 1 applied (refs / nav / build):** C1, C2, C4-part (all dead xrefs), C5, H1, H2 are fixed.
 > `nav.adoc` rewritten to the 6 real pages; `04-ansible.adoc` xrefs retargeted in-page, 4 dead "Go to" links
 > and the Monitoring & Alerts table row removed, 7 broken `exercise5/` image macros removed;
 > `index.adoc` 02-terminal sentence removed; `01-advance.adoc` Next Steps xref retargeted.
 > Verified: Antora build now logs **0 errors** (was 109); all rendered nav links resolve.
-> Still open: C3/C4 content restoration (CCLM hands-on, AAP hands-on, Real World Scaling, glossary,
-> conclusion, known-issues) and all HIGH/MEDIUM/LOW findings below.
+> Committed as `09c3f04` on `more-edits`.
 
 **Scope:** full lab manual — `index.adoc`, `00-basics.adoc`, `01-advance.adoc`, `02-multicluster.adoc`, `03-security.adoc`, `04-ansible.adoc`, `nav.adoc`, `site.yml`
 **Verified by:** full Antora build (`npx antora@3.2.3 site.yml`) — build exits 0 but logs **109 errors** (unresolved xrefs/images). Link checker + nav audit run against all 6 pages.
