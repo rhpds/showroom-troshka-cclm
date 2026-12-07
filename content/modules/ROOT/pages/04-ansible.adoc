@@ -26,15 +26,15 @@ This module enables organizations to:
 
 .*Topics Covered*
 
-. xref:04-day-to-day-ansible.adoc#dynamic_inventory[Dynamic Inventory] — Automatically discover and track OpenShift VMs
-. xref:04-day-to-day-ansible.adoc#vm_mgmt_power[VM Lifecycle Automation] — Automate provisioning, configuration, and lifecycle
-. xref:04-day-to-day-ansible.adoc[VM Patching] — Implement consistent patching strategies across environments
-. xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[Hot-Plug Automation] — Dynamically allocate resources with Ansible
+. Dynamic Inventory
+. VM Lifecycle Automation
+. VM Patching
+. Hot-Plug Automation
 
 [[prerequisites]]
 == Prerequisites
 
-* Completion of the xref:00-basics.adoc[Basics] and xref:01-core.adoc[Core Operators] modules
+* Completion of the xref:00-basics.adoc[Basics] and xref:01-advance.adoc[Advanced Operators] modules
 * Access to an OpenShift cluster with OpenShift Virtualization installed
 * Red Hat Ansible Automation Platform (AAP) controller installed and configured
 * Administrator access to both OpenShift cluster and AAP
@@ -47,10 +47,10 @@ This module enables organizations to:
 
 Follow these topics in the suggested order:
 
-1. **xref:04-day-to-day-ansible.adoc#dynamic_inventory[Dynamic Inventory]** — Start by discovering and managing your VM inventory
-2. **xref:04-day-to-day-ansible.adoc[VM Lifecycle Automation]** — Build playbooks for common operations
-3. **xref:04-day-to-day-ansible.adoc[VM Patching]** — Implement organized patch management
-4. **xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[Hot-Plug Automation]** — Automate resource scaling
+1. **xref:#dynamic_inventory[Dynamic Inventory]** — Start by discovering and managing your VM inventory
+2. **xref:#vm_lifecycle_automation[VM Lifecycle Automation]** — Build playbooks for common operations
+3. **xref:#vm_patching[VM Patching]** — Implement organized patch management
+4. **xref:#hotplug_automation[Hot-Plug Automation]** — Automate resource scaling
 
 [[quick_reference]]
 == Quick Reference
@@ -61,29 +61,26 @@ Follow these topics in the suggested order:
 
 |Dynamic Inventory
 |Automatically discover and track OpenShift VMs in AAP
-|xref:04-day-to-day-ansible.adoc#dynamic_inventory[04]
+|xref:#dynamic_inventory[04]
 
 |VM Lifecycle Automation
 |Automate provisioning, configuration, and deprovisioning workflows
-|xref:04-day-to-day-ansible.adoc#vm_mgmt_power[04]
+|xref:#vm_lifecycle_automation[04]
 
 |VM Patching
 |Implement consistent patch application across VMs
-|xref:04-day-to-day-ansible.adoc[04]
+|xref:#vm_patching[04]
 
 |Hot-Plug Automation
 |Add CPU, memory, and storage to running VMs via Ansible
-|xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[04]
-
-|Monitoring & Alerts
-|Track VM health metrics and performance indicators
-|xref:04-day-to-day-ansible.adoc#alerts_graphs_logs[04]
+|xref:#hotplug_automation[04]
 
 |===
 
 [[module_overview]]
 == Module Overview
 
+[[dynamic_inventory]]
 === Dynamic Inventory (Module 04)
 
 Dynamic inventory automatically discovers and tracks virtual machines in OpenShift Virtualization, eliminating manual inventory management.
@@ -108,8 +105,7 @@ Dynamic inventory automatically discovers and tracks virtual machines in OpenShi
 
 The dynamic inventory is the foundation for all subsequent automation workflows.
 
-xref:04-day-to-day-ansible.adoc#dynamic_inventory[→ Go to Dynamic Inventory section]
-
+[[vm_lifecycle_automation]]
 === VM Lifecycle Automation (Module 04)
 
 Automate the complete lifecycle of virtual machines from provisioning through deprovisioning.
@@ -135,8 +131,7 @@ Automate the complete lifecycle of virtual machines from provisioning through de
 
 Automation reduces time-to-production and ensures consistency.
 
-xref:04-day-to-day-ansible.adoc#vm_mgmt_power[→ Go to VM Lifecycle Automation section]
-
+[[vm_patching]]
 === VM Patching (Module 04)
 
 Implement organized, repeatable patch management strategies for keeping VMs secure and current.
@@ -161,8 +156,7 @@ Implement organized, repeatable patch management strategies for keeping VMs secu
 
 Efficient patching keeps systems current without disrupting services.
 
-xref:04-day-to-day-ansible.adoc[→ Go to VM Automation section]
-
+[[hotplug_automation]]
 === Hot-Plug Automation (Module 04)
 
 Dynamically allocate resources to running VMs without interruption.
@@ -185,8 +179,6 @@ Dynamically allocate resources to running VMs without interruption.
 * Non-disruptive resource reallocation
 
 Hot-plug automation enables responsive infrastructure.
-
-xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[→ Go to Hot-Plug Automation section]
 
 [[playbook_examples]]
 == Common Playbook Patterns
@@ -398,7 +390,7 @@ xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[→ Go to Hot-Plug Automation section
 
 === Workflow 1: Day-1 VM Provisioning
 1. User submits VM request via self-service portal
-2. xref:04-day-to-day-ansible.adoc#dynamic_inventory[Dynamic inventory] discovers cluster capacity
+2. Dynamic inventory discovers cluster capacity
 3. Provisioning playbook creates VM from template
 4. Cloud-init configures guest OS
 5. Post-deploy playbook hardenes and configures
@@ -408,14 +400,14 @@ xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[→ Go to Hot-Plug Automation section
 === Workflow 2: Security Patch Campaign
 1. Patch assessment identifies required updates
 2. Pre-patch backups created for all VMs
-3. xref:04-day-to-day-ansible.adoc[Rolling patch playbook] applies updates one VM at a time
+3. Rolling patch playbook applies updates one VM at a time
 4. Post-patch health checks verify stability
 5. Compliance scan confirms patch application
 6. Report generated for audit
 
 === Workflow 3: Performance Scaling
 1. Monitoring alerts when resource utilization high
-2. xref:04-day-to-day-ansible.adoc#vm_mgmt_hp[Hot-plug automation] adds CPU/memory
+2. Hot-plug automation adds CPU/memory
 3. Application reconfiguration uses new resources
 4. Performance metrics verified
 5. Scaling metrics logged for capacity planning
@@ -439,7 +431,7 @@ After mastering Ansible Automation for OpenShift Virtualization:
 * **Cost Optimization** — Right-sizing VMs through automation
 * **Disaster Recovery Automation** — Automated failover and recovery
 
-Start with xref:04-day-to-day-ansible.adoc#dynamic_inventory[Dynamic Inventory] to begin automating your infrastructure.
+Start with xref:#dynamic_inventory[Dynamic Inventory] to begin automating your infrastructure.
 
 [[new_in_51]]
 == New in OpenShift Virtualization 5.1
@@ -462,8 +454,6 @@ OpenShift Virtualization 5.1 graduates the Declarative Hotplug feature to Genera
    * Select a size (e.g., 10 GB)
    * Choose a StorageClass from the dropdown
    * Click *Save*
-+
-image::exercise5/hotplug-disk-new.png[title="Add Disk to Running VM", link=self, window=blank, width=100%]
 
 . The disk attaches immediately without stopping the VM. The VM guest OS detects the new device automatically.
 . Log into the VM console to verify the new disk is available:
@@ -489,8 +479,6 @@ sudo mount /dev/vdb /mnt/data
    * Provide an interface name
    * Select a network attachment definition or pod network
    * Click *Save*
-+
-image::exercise5/hotplug-nic-new.png[title="Add NIC to Running VM", link=self, window=blank, width=100%]
 
 . The interface is added immediately without VM downtime
 . Verify the new interface in the VM guest OS:
@@ -523,8 +511,6 @@ Preserved disk serial: vm-421eef81-52f9-4f8d-8d4f-abc123def456
    * Use source infrastructure identifiers
    * Maintain consistency with naming conventions
    * Document the mapping for audits
-+
-image::exercise5/disk-serial-number.png[title="Disk Serial Number Management", link=self, window=blank, width=100%]
 
 . Click *Save* to persist the serial number configuration
 
@@ -541,8 +527,6 @@ OpenShift Virtualization 5.1 enhances storage class migration with better test i
 . In the *Migrate Storage* dialog:
    * Select the *Destination StorageClass* from the dropdown
    * Review the migration plan (shows source and destination details)
-+
-image::exercise5/storage-migration-5-1.png[title="Storage Class Migration Dialog", link=self, window=blank, width=100%]
 
 . Click *Migrate* to begin the operation
 . Monitor the migration progress in the migration details panel:
@@ -595,8 +579,6 @@ runcmd:
    * Package installation lists
    * Custom initialization commands
 . Click *Save* to apply the configuration
-+
-image::exercise5/cloud-init-generator.png[title="Cloud-Init Generator", link=self, window=blank, width=100%]
 
 . Deploy the VM and verify the customization applied:
 +
@@ -631,8 +613,6 @@ OpenShift Virtualization 5.1 enables VM network traffic shaping with Quality of 
 . In the network interface editor, you'll see new *QoS* settings:
    * *Egress bandwidth limit* — Maximum upload rate
    * *Ingress bandwidth limit* — Maximum download rate
-+
-image::exercise5/network-qos.png[title="Network QoS Configuration", link=self, window=blank, width=100%]
 
 . Configure example values:
    * Set Egress limit: 100 Mbps (for controlled uploads)
@@ -703,8 +683,6 @@ OpenShift Virtualization 5.1 displays migration operations in a dedicated modal 
    * Memory transfer progress
    * Estimated time remaining
    * Warning or error messages in real-time
-+
-image::exercise5/migration-progress-modal.png[title="VM Migration Progress Modal", link=self, window=blank, width=100%]
 
 . Monitor the migration without navigating to other pages
 . If an error occurs, the modal displays:

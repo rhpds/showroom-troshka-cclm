@@ -106,8 +106,6 @@ Log in from the Cluster Terminal with:
 oc login -u {openshift_cluster_admin_username} -p {openshift_cluster_admin_password} --server={openshift_api_server_url}
 ----
 
-For dual-cluster CLI work without re-logging in, see xref:02-terminal.adoc[Cluster Terminal] (`source` / `destination` contexts).
-
 [[aapaccess]]
 === Ansible Automation Platform
 

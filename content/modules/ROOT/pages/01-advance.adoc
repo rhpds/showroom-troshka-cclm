@@ -1717,7 +1717,7 @@ After completing the Core Operators modules, you'll be ready to explore:
 * **Custom Configurations** — Tailoring operators for specific organizational needs
 * **Production Deployment** — Implementing these patterns in production environments
 
-Start with xref:05-live-migration.adoc[Live Migration] to begin learning core operational capabilities.
+Start with xref:#compute_rand[Live Migration] to begin learning core operational capabilities.
 
 == Summary
 
