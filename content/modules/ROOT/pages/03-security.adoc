@@ -1,5 +1,10 @@
 = Security and Compliance for Virtual Workloads
 
+[NOTE]
+====
+Estimated time to complete this module: *~45 minutes*.
+====
+
 This module covers host compliance scanning with the OpenShift Compliance Operator,
 network segmentation for virtual machines using NetworkPolicies, and how
 <<rhacs,Red Hat Advanced Cluster Security for Kubernetes (RHACS)>>

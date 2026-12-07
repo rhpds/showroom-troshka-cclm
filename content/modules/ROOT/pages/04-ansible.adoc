@@ -1,5 +1,10 @@
 = Ansible Automation for OpenShift Virtualization
 
+[NOTE]
+====
+Estimated time to complete this module: *~90 minutes*.
+====
+
 == Introduction
 
 The Ansible Automation section covers how to automate virtual machine lifecycle management, configuration, and day-to-day operations using Red Hat Ansible Automation Platform (AAP). Ansible enables you to automate repetitive tasks, enforce consistency across VM deployments, and scale operations efficiently.

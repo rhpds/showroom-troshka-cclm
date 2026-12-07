@@ -1,8 +1,13 @@
-= Advance Operators for OpenShift Virtualization
+= Advanced Operators for OpenShift Virtualization
+
+[NOTE]
+====
+Estimated time to complete this module: *~2 hours*.
+====
 
 == Introduction
 
-The Advance Operators section covers the essential operational features and advanced capabilities that make OpenShift Virtualization production-ready. These operators and features enable you to manage VM workloads at scale, ensure optimal resource utilization, maintain high availability, and implement sophisticated scheduling strategies.
+The Advanced Operators section covers the essential operational features and advanced capabilities that make OpenShift Virtualization production-ready. These operators and features enable you to manage VM workloads at scale, ensure optimal resource utilization, maintain high availability, and implement sophisticated scheduling strategies.
 
 .*What You'll Learn*
 
@@ -632,7 +637,6 @@ oc patch hyperconverged -n openshift-cnv kubevirt-hyperconverged --type merge -p
 ----
 
 Also, please shut down the *overcommit-vm-1* virtual machine using the *Stop* button or the *Actions* menu in order to conserve lab resources.
-===
 
 == Hot-Plug
 
@@ -651,7 +655,7 @@ One of the benefits of running workloads on virtual machines is the fact that th
 
 In this exercise, we will add additional CPU and Memory resources to a Virtual Machine by changing the Virtual Machine's Instance Type. You will start with an existing VM that has a single vCPU and 2 GiB of memory, and modify it to have 2 vCPU and 4 GiB of memory.
 
-. Let's get started by powering on the *hot-plug-vm-1* virtual machine in the *hot-plug* namespace. Click on *VirtualMachines* then expand the *hot-plug* namespace and click on the VM. Once selected click the *Play* button to *Start* the virtual machine.
+. Let's get started by powering on the *hot-plug-vm1* virtual machine in the *hot-plug* namespace. Click on *VirtualMachines* then expand the *hot-plug* namespace and click on the VM. Once selected click the *Play* button to *Start* the virtual machine.
 +
 image::exercise3/03-image-cpu-000.png[title="Start the VM", link=self, window=blank, width=100%]
 
@@ -747,7 +751,6 @@ oc get pods -n hot-plug
 .Output
 ----
 NAME                                READY   STATUS      RESTARTS   AGE
-NAME                               READY   STATUS      RESTARTS   AGE
 hp-volume-jgxbg                    1/1     Running     0          6m19s
 virt-launcher-hot-plug-vm1-8jlpw   2/2     Running     0          47m
 ----
@@ -844,7 +847,7 @@ NOTE: It's possible that the newly added network adapter is assigned another nam
 
 Congratulations, you have completed the Hot-Plug exercises!
 
-IMPORTANT: At the end of this module be sure to shut down the virtual machine *hot-plug-vm-1* that we were working with in order to conserve lab resources for future modules.
+IMPORTANT: At the end of this module be sure to shut down the virtual machine *hot-plug-vm1* that we were working with in order to conserve lab resources for future modules.
 
 == Affinity
 
@@ -946,7 +949,7 @@ NOTE: This section of the lab will use the embedded terminal and a number of CLI
 
 . Both methods have benefits and drawbacks. In many production use cases, they will be used together.
 .. Editing the VM YAML requires a restart of the VM for the new labels to take effect. This is because the label on the VM must get passed down to the *virt-launcher* pod and that only happens after a restart.
-.. Using *oc label* is ephemeral and is lost after a VM restart. This is because the label is applied directly to the *virt-launcher* pod, with immediate effect, but not set on the VM object.
+.. Where you apply *oc label* matters: labeling the *VirtualMachineInstance* reaches the running *virt-launcher* pod immediately, but the label is lost after a VM restart because the VMI is recreated. Labeling the *VirtualMachine* object persists across restarts, but only reaches the *virt-launcher* pod after the next restart — the same reason editing the VM YAML requires a restart.
 
 . To make things permanent, we will use the embedded terminal to run some OpenShift CLI commands to set a label `app: fedora` on the *node-affinity-vm*.
 
@@ -1333,7 +1336,7 @@ NOTE: PSI (Pressure Stall Information) is a Linux kernel feature that measures a
 
 NOTE: The following module contains advanced actions performed in the OpenShift CLI, please ensure you are logged into your cluster in the embedded terminal to the right.
 
-. Let's begin this module by starting the *dynamic-schedule-vm1* virtual machine found in the *dynamic-schedule* namespace. This can be done either through the OpenShift console, or through the CLI in the embedded console with the following command:
+. Let's begin this module by starting the *dynamic-schedule-vm-1* virtual machine found in the *dynamic-schedule* namespace. This can be done either through the OpenShift console, or through the CLI in the embedded console with the following command:
 +
 [.wrap,console,role=execute]
 ----
@@ -1438,7 +1441,7 @@ oc -n dynamic-schedule-stress-test scale deployment stress-test --replicas=1
 oc get pods -n dynamic-schedule-stress-test -o wide
 ----
 
-. If you recall from the configuration earlier, the default descheduling interval is to assess the status of the cluster every 10 minutes. For the purposes of this lab, we want to decrease that interval so that we can observe it perform the descheduling action.
+. If you recall from the configuration earlier, the descheduler assesses the status of the cluster every hour (`deschedulingIntervalSeconds: 3600`). For the purposes of this lab, we want to decrease that interval so that we can observe it perform the descheduling action.
 
 . We can edit the kubedescheduler cluster resource to set the *deschedulingIntervalSeconds* to a lower value with the following command:
 +
@@ -1706,7 +1709,7 @@ image::exercise6/06-image-nodehealthcheck-vmrun.png[title="VM back running", lin
 
 Congratulations, you have completed the Fencing exercises!
 
-IMPORTANT: Be sure to *stop fencing-vm-1* when you complete this module to ensure that there are enough resources in the cluster to complete the other modules. You can perform this action through the OpenShift console by clicking the *Stop* button or using the *Actions* dropdown.
+IMPORTANT: Be sure to *stop fencing-vm1* when you complete this module to ensure that there are enough resources in the cluster to complete the other modules. You can perform this action through the OpenShift console by clicking the *Stop* button or using the *Actions* dropdown.
 
 [[real_world_scaling]]
 == Real World Scaling Scenario
@@ -1933,7 +1936,7 @@ Continue with xref:02-multicluster.adoc[Multi-Cluster Virtualization] to keep go
 
 == Summary
 
-The Advance Operators section provides the operational foundations for managing OpenShift Virtualization at scale. These capabilities ensure:
+The Advanced Operators section provides the operational foundations for managing OpenShift Virtualization at scale. These capabilities ensure:
 
 * **High Availability** — Automatic failure detection and recovery
 * **Optimal Utilization** — Dynamic resource management and scheduling

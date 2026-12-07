@@ -1,5 +1,10 @@
 = Multi-Cluster Virtualization with OpenShift
 
+[NOTE]
+====
+Estimated time to complete this module: *~1 hour*.
+====
+
 == Introduction
 
 The Multi-Cluster section covers advanced virtualization capabilities for managing virtual workloads across multiple OpenShift clusters. This includes cross-cluster live migration (CCLM), cluster synchronization, and integration with Red Hat Advanced Cluster Management (ACM) for centralized governance and workload management at scale.

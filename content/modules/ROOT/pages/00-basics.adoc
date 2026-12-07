@@ -1,5 +1,10 @@
 = OpenShift Virtualization Basics
 
+[NOTE]
+====
+Estimated time to complete this module: *~30 minutes*.
+====
+
 == Introduction
 
 This module introduces you to the fundamentals of creating and managing virtual machines in OpenShift Virtualization. You will learn how to navigate the Virtualization perspective, create VMs from templates, configure resources, and manage VM lifecycle states. These essential skills form the foundation for all subsequent advanced topics.
@@ -81,7 +86,7 @@ image::exercise0/07_Left_Menu.png[title="Navigation Menu", link=self, window=bla
 +
 image::exercise0/08_Project_Tree.png[title="Project Tree", link=self, window=blank, width=100%]
 
-. Click on the *affinity* project in the center column to filter the VM list by project.
+. Click on the *affinity* project in the center column to filter the VM list by project. (This project is pre-seeded with virtual machines for a later module, which makes it handy for seeing the filter in action.)
 +
 image::exercise0/10_Affinity_Project.png[title="Affinity Project", link=self, window=blank, width=100%]
 
@@ -225,4 +230,4 @@ In this module, you have:
 * Reviewed VM configuration options for storage and networking
 * Practiced VM lifecycle state management (start, stop, pause, restart)
 
-These fundamental skills are the foundation for all advanced OpenShift Virtualization capabilities. Proceed to the advance module to explore advanced VM operations.
+These fundamental skills are the foundation for all advanced OpenShift Virtualization capabilities. Proceed to the advanced module to explore advanced VM operations.
