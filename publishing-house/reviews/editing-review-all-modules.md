@@ -1,30 +1,47 @@
 # Editorial Review — showroom-troshka-cclm (all modules)
 
-> **Round 2 applied (content restoration):** C3 and C4 fixed — all lost hands-on content recovered
-> from `7ea7131^` and folded into the 5-page architecture (index + 00–04 only, every task on one
-> of the five content pages, subsections independent). H3 fixed by the `02-multicluster.adoc` rewrite.
-> Details: 04-ansible regained Credentials, Dynamic Inventory, Alerts/Graphs/Logs, VM Lifecycle,
-> Patching, and Hot-Plug hands-on sections (from `04-day-to-day-ansible.adoc`, ~660 lines, all 70
-> `module-01-day-to-day/` images verified present) plus a Lab Wrap-Up (from `conclusion.adoc`);
-> 02-multicluster regained Verify Sync Controllers, the full CCLM/MTV walkthrough, and Known Issues
-> (from `12-verify-sync.adoc`, `13-cclm-concepts.adoc`, `15-known-issues.adoc`), with the duplicated
-> paragraphs, empty ACM section, NFS/iSCSI diagram, and orphaned `*Topics Covered*` line replaced;
-> 01-advance regained Real World Scaling (from `07-real-world-scaling.adoc`, "Remove this page-RC"
-> marker dropped) and the Scale-to-the-Moon discussion scenarios (from `16-scale-to-the-moon.adoc`);
-> index.adoc regained the Cluster Terminal section (from `02-terminal.adoc`) and an Acronyms
-> reference (from `glossary.adoc`). Nav rewritten for the restored anchors. Small typos fixed in
-> restored text (authenication, vms-app-day2, Restrat, menut, Password missing colon).
-> Verified: build **0 errors** (31 warnings, all expected attribute injections); every image path
-> referenced by restored content exists; all rendered nav links resolve; built site is exactly
-> 6 pages (index + 00–04).
-> **Still open:** H4–H7, M1–M10 (except M2 partially: single nav label now), L1–L5.
+> **Rounds 1–4 applied — all findings resolved.** Branch `more-edits`:
+> `09c3f04` (refs/nav/build) → `4923100` (content restoration) → `6fdba1e` (technical)
+> → `9ee391b` (editorial/hygiene). Final state verified: Antora build **0 errors**
+> (31 warnings, all deploy-time attribute injections), all nav links resolve, site
+> builds exactly 6 pages (index + 00–04), every image referenced by the content exists.
 >
-> **Round 1 applied (refs / nav / build):** C1, C2, C4-part (all dead xrefs), C5, H1, H2 are fixed.
-> `nav.adoc` rewritten to the 6 real pages; `04-ansible.adoc` xrefs retargeted in-page, 4 dead "Go to" links
-> and the Monitoring & Alerts table row removed, 7 broken `exercise5/` image macros removed;
-> `index.adoc` 02-terminal sentence removed; `01-advance.adoc` Next Steps xref retargeted.
-> Verified: Antora build now logs **0 errors** (was 109); all rendered nav links resolve.
-> Committed as `09c3f04` on `more-edits`.
+> - **Round 1 — refs/nav/build (C1, C2, C5, H1, H2):** nav rewritten to the real pages;
+>   dead xrefs retargeted or removed; 7 broken `exercise5/` images removed.
+> - **Round 2 — content restoration (C3, C4, H3):** all hands-on content deleted in
+>   `7ea7131` recovered from git history and folded into the 5-page structure
+>   (index + 00–04 only, per author direction): AAP exercises into 04-ansible,
+>   Verify-Sync/CCLM-MTV/Known-Issues into 02-multicluster, Real World Scaling and
+>   discussion scenarios into 01-advance, Cluster Terminal + Acronyms into index,
+>   Lab Wrap-Up at the end of 04-ansible. Duplicated paragraphs, empty ACM section,
+>   NFS/iSCSI diagram, and orphaned `*Topics Covered*` line fixed in the rewrite.
+> - **Round 3 — technical (H4–H7, H5):** `compliancecheckresults` command fixed
+>   (verified against the Compliance Operator CRD: `.status` = PASS/FAIL, `.severity`,
+>   default columns already correct); playbook patterns rewritten (nested play split,
+>   VMware module replaced with Prometheus + instance-type hot-plug); `openshift-virt`
+>   → `openshift-cnv`; kubelet-vs-descheduler eviction corrected; OCP 4.21 ≈ K8s 1.34.
+>   The "New in OpenShift Virtualization 5.1" section (5.1 does not exist; latest is
+>   5.0, env runs 4.22.12) retitled to "Newer OpenShift Virtualization Capabilities"
+>   with verified per-release tags — declarative hotplug (5.0, CNV-82742), bulk
+>   storage-class migration (5.0, CNV-81481) + CNV-98287 keep-source-volumes warning,
+>   MAC spoof check on CNV Linux bridge NADs (4.22, `macspoofchk`), migration progress
+>   via `kubevirt_vmi_migration_*` metrics (4.22). Unverifiable claims removed: the
+>   Network QoS subsection (dropped) and the vSphere serial-preservation step.
+> - **Round 4 — editorial (M1–M10, L1–L5):** Overview retitled to match nav; ACM/ACS
+>   typos fixed; covered-content list matches the real nav; antora.yml title + lab_name
+>   aligned to "Beyond the Basics: Operationalizing Red Hat OpenShift Virtualization";
+>   "Advance Operators" → "Advanced Operators"; stray `===` and duplicated pod-list
+>   header removed; `oc label` VM-vs-VMI semantics corrected; descheduler interval text
+>   matches the lab config (3600 s); VM names normalized to the forms proven by
+>   command/pod output (`hot-plug-vm1`, `dynamic-schedule-vm-1`, `fencing-vm1`);
+>   docs links updated to 4.22 (the wasp-agent link intentionally stays on 4.20 — the
+>   last release documenting that deprecated component); estimated-time notes added to
+>   all five module pages; README layout rewritten; `.DS_Store` untracked + gitignored,
+>   unused `images/old/` removed, committed `.code-workspace` moved to repo root.
+>
+> **Intentionally left as-is:** the wasp-agent docs link (4.20, see above) and the
+> `site.yml` site title "CCLM — Cross-Cluster Live Migration" (site brand, distinct
+> from the component/lab name).
 
 **Scope:** full lab manual — `index.adoc`, `00-basics.adoc`, `01-advance.adoc`, `02-multicluster.adoc`, `03-security.adoc`, `04-ansible.adoc`, `nav.adoc`, `site.yml`
 **Verified by:** full Antora build (`npx antora@3.2.3 site.yml`) — build exits 0 but logs **109 errors** (unresolved xrefs/images). Link checker + nav audit run against all 6 pages.
@@ -121,23 +138,23 @@ The lab environment runs OpenShift Virtualization **4.22.12** (index.adoc). Red 
 - The `skipping reference to missing attribute: openshift_cluster_console_url` warnings are expected — showroom/Troshka injects those attributes at deploy time.
 - Antora with `url: ./` builds the checked-out branch only (currently `more-edits`). Troshka pins the ref at deploy, so this is fine, but remember local builds reflect whatever branch is checked out.
 
-## Spec alignment summary
+## Spec alignment summary (final state after rounds 1–4)
 
 | Check | Status | Notes |
 |-------|--------|-------|
-| SA-1: Outline coverage | N/A | No PH spec in repo; coverage checked against in-page promises — fails (C3, C4). |
-| SA-2: Learning objectives | PARTIAL | Every module has Goals/What You'll Learn; objectives in 02 and 04 have no corresponding hands-on content. |
-| SA-3: Duration alignment | NOT TRACKED | No durations anywhere (L4). 01-advance is ~1,700 lines — likely 2–3 hours alone. |
-| SA-4: Cross-module consistency | PARTIAL | VM names (M6), storage story (H3 diagram vs Ceph), version claims (H5, M9). |
-| RS-1: Product names | FAIL | "Advance(d) Cluster Managment/Security/Operators" typos (M1, M8). MTV, RHACS, RHACM, ODF usage otherwise correct. |
-| RS-2: Version consistency | FAIL | CNV "5.1" vs env 4.22.12 (H5); doc links pinned to 4.18–4.21 (M9); "OCP 4.21 ≈ K8s 1.21" (M3). |
+| SA-1: Outline coverage | PASS | All promised hands-on restored from git history (C3, C4 resolved). |
+| SA-2: Learning objectives | PASS | Objectives in 02 and 04 now have corresponding hands-on content. |
+| SA-3: Duration alignment | PASS | Estimated-time notes added to all five module pages. |
+| SA-4: Cross-module consistency | PASS | VM names, storage story (shared Ceph), and version claims aligned. |
+| RS-1: Product names | PASS | ACM/ACS/Advanced Operators typos fixed everywhere. |
+| RS-2: Version consistency | PASS | "5.1" section verified and retitled; doc links 4.22; OCP 4.21 ≈ K8s 1.34. |
 
 ## Summary
 
-- **Critical:** 5 (C1–C5)
-- **High:** 7 (H1–H7)
-- **Medium:** 10 (M1–M10)
-- **Low:** 5 (L1–L5)
+- **Critical:** 5 (C1–C5) — all resolved
+- **High:** 7 (H1–H7) — all resolved
+- **Medium:** 10 (M1–M10) — all resolved (wasp-agent link intentionally left on 4.20)
+- **Low:** 5 (L1–L5) — all resolved (Network QoS subsection removed as unverifiable rather than patched)
 
 ## Recommended first actions
 
