@@ -61,6 +61,7 @@
 ** xref:03-security.adoc#sec_and_comp[Compliance Scans]
 ** xref:03-security.adoc#net_policy[NetworkPolicies]
 ** xref:03-security.adoc#rhacs[RHACS Integration]
+** xref:03-security.adoc#acs_vm_scanning[ACS for Virtualization]
 ** xref:03-security.adoc#advanced_cluster_security[RHACS/RHACM Governance]
 * xref:04-ansible.adoc[Ansible Automation]
 ** xref:04-ansible.adoc#prerequisites[Prerequisites]

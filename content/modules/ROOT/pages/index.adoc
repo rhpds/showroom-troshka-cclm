@@ -48,6 +48,7 @@ Together, these products give you a single place to host and operate the workloa
 === *Security & Compliance*
   - Run compliance scans
   - Apply NetworkPolicies to block VM egress
+  - Prepare VMs for ACS vulnerability scanning (VSOCK)
   - Review RHACS/RHACM security integration for multi-cluster governance
   - Configure audit logging and compliance reporting
 

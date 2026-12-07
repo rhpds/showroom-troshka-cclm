@@ -2,13 +2,15 @@
 
 [NOTE]
 ====
-Estimated time to complete this module: *~45 minutes*.
+Estimated time to complete this module: *~1 hour*.
 ====
 
 This module covers host compliance scanning with the OpenShift Compliance Operator,
 network segmentation for virtual machines using NetworkPolicies, and how
 <<rhacs,Red Hat Advanced Cluster Security for Kubernetes (RHACS)>>
-extends workload security for OpenShift Virtualization.
+extends workload security for OpenShift Virtualization — including the ACS
+capability that extends vulnerability scanning into the guest operating system
+of running VMs.
 
 .*Goals*
 
@@ -16,6 +18,7 @@ extends workload security for OpenShift Virtualization.
 * Review failed high-severity compliance checks
 * Apply a NetworkPolicy that denies egress from selected VMs
 * Understand how Red Hat Advanced Cluster Security for Kubernetes (RHACS) fits a virtualization security posture
+* Prepare a virtual machine for ACS vulnerability scanning by enabling VSOCK
 
 [[labaccess]]
 == Accessing the OpenShift Cluster
@@ -270,6 +273,87 @@ Together, Compliance Operator + NetworkPolicies + RHACS give you host baselines,
 * Product overview: https://www.redhat.com/en/technologies/cloud-computing/openshift/advanced-cluster-security-kubernetes[Red Hat Advanced Cluster Security for Kubernetes^]
 * Documentation: https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes[RHACS documentation^]
 * Interactive / demo environments: ask your facilitator about an RHACS-enabled showroom if you want hands-on Central UI exercises (risk, violations, network graph).
+
+[[acs_vm_scanning]]
+== Advanced Cluster Security for Virtualization
+
+The newest piece of the RHACS story is directly about virtualization: RHACS can extend vulnerability management from container images to the *guest operating system of running VMs*, so RHEL VMs and containerized workloads appear side by side in one security view. The feature was introduced as a Developer Preview in RHACS 4.9, matured to Technology Preview through RHACS 4.11, and virtual machine scanning is listed as supported for ACS 5.0 secured clusters running OpenShift 4.14 or later (this lab runs 4.22). Supported guest operating systems are RHEL 8, 9, and 10 on x86_64.
+
+=== How VM scanning works
+
+A small agent, *roxagent*, runs inside each VM (deployed as a systemd service). It indexes the packages managed by RPM and DNF and sends the index report over a *VSOCK* channel — a direct host-to-guest socket — to the relay component of the Collector daemonset, which forwards it through Sensor to Central. Scanner V4 matches the packages against known CVEs, and Central exposes the results through the RHACS portal and API. No guest networking is required for the scan path: the VSOCK device is the transport.
+
+On the RHACS side, the feature is enabled by setting the `ROX_VIRTUAL_MACHINES=true` feature flag on the Central, Sensor, and Compliance (Collector) containers, with Scanner V4 deployed.
+
+NOTE: RHACS is *not* pre-installed in this Troshka environment, so the full scan flow cannot run here. What you *can* do — and what every ACS-enabled environment needs — is the OpenShift Virtualization side of the prerequisite: enable *VSOCK* on the cluster and on the VMs. The next exercise does exactly that.
+
+=== Exercise: prepare a VM for ACS vulnerability scanning
+
+ACS requires two OpenShift Virtualization settings: the *VSOCK feature gate* on the cluster, and `spec.domain.devices.autoattachVSOCK: true` on each scanned VM. Enable both for the *rhel9-vm1* VM (RHEL 9 — a supported guest).
+
+. From the Cluster Terminal, enable the VSOCK feature gate on the cluster by annotating the *HyperConverged* resource:
++
+[source,sh,role="execute wrap"]
+----
+oc annotate hyperconverged kubevirt-hyperconverged -n openshift-cnv --overwrite \
+  'kubevirt.kubevirt.io/jsonpatch=[{"op":"add","path":"/spec/configuration/developerConfiguration/featureGates/-","value":"VSOCK"}]'
+----
++
+The annotation is a JSON patch that HCO applies to the underlying KubeVirt CR; it only enables optional device support and does not disrupt running VMs.
+
+. Enable VSOCK on the VM:
++
+[source,sh,role=execute]
+----
+oc patch vm rhel9-vm1 -n vms-aap-day2 --type=merge -p \
+  '{"spec":{"template":{"spec":{"domain":{"devices":{"autoattachVSOCK":true}}}}}}'
+----
++
+// TODO(image): module-03-security/vm-autoattach-vsock.png — rhel9-vm1 YAML showing domain.devices.autoattachVSOCK: true.
+// image::module-03-security/vm-autoattach-vsock.png[title="autoattachVSOCK on rhel9-vm1", link=self, window=blank, width=100%]
+
+. The device attaches at boot, so restart the VM — select *rhel9-vm1* and use *Actions* -> *Restart* (or the *Stop*/*Play* buttons), and wait for *Running*.
+
+. Verify on the API side:
++
+[source,sh,role=execute]
+----
+oc get vmi rhel9-vm1 -n vms-aap-day2 \
+  -o jsonpath='{.spec.domain.devices.autoattachVSOCK}{"\n"}'
+----
++
+[,shell,subs="attributes"]
+.Output
+----
+true
+----
+
+. Confirm inside the guest: open the VM console, log in as in the previous exercises, and check for the VSOCK device:
++
+[source,sh,role=execute]
+----
+ls -l /dev/vsock
+----
++
+A character device should be listed. If it is missing, confirm the annotation from step 1 was applied and that the VM was restarted afterwards.
++
+// TODO(image): module-03-security/guest-vsock-device.png — guest terminal showing /dev/vsock device from ls -l.
+// image::module-03-security/guest-vsock-device.png[title="/dev/vsock in the guest", link=self, window=blank, width=100%]
+
+With this done, the VM is ready for a *roxagent* deployment whenever an ACS Central and Secured Cluster stack is connected. The remaining requirements are on the VM and RHACS side, and are worth knowing for planning:
+
+* The VM runs RHEL and is registered with an active Red Hat subscription
+* DNF is installed in the guest, with internet access to download repository-to-CPE mappings (or a local mapping file configured)
+* ACS requires Scanner V4, and only RPM/DNF-managed packages are detected
+
+=== What you would see in the RHACS portal
+
+With RHACS connected and scanning enabled, VM findings appear in *Vulnerability Management* -> *Results* under the *Virtual Machines* tab: each VM with its CVEs, severity distribution, and a *Scanned packages* column indicating whether *roxagent* is running and packages indexed correctly. Red Hat publishes an https://www.redhat.com/en/interactive-demo/vulnerability-scanning-virtual-machines[interactive demo of exactly this view^].
+
+* Documentation: https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_security_for_kubernetes[Scanning virtual machines (RHACS Operating guide)^]
+* Support details: https://access.redhat.com/articles/7045053[RHACS support matrix, "RHACS Virtual Machine scanning support"^]
+
+TIP: This is also a fleet-scale problem, and you already know the tool for it: the ACM governance pattern from xref:02-multicluster.adoc#governance[Governance with ACM Policies] can require the same `kubevirt.kubevirt.io/jsonpatch` annotation on every managed cluster's *HyperConverged* resource, keeping the whole fleet VSOCK-ready. Fleet-level security governance is covered further in xref:#advanced_cluster_security[Advanced Cluster Security with RHACM and RHACS].
 
 [[advanced_cluster_security]]
 == Advanced Cluster Security with RHACM and RHACS
