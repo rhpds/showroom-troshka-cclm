@@ -2,7 +2,7 @@
 
 [NOTE]
 ====
-Estimated time to complete this module: *~1 hour*.
+Estimated time to complete this module: *~90 minutes*.
 ====
 
 == Introduction
@@ -151,7 +151,7 @@ For the CLI steps below, use the *Cluster Terminal* (see xref:index.adoc#cluster
 
 Decentralized live migration depends on `virt-synchronization-controller` pods talking to each other over the *migration* L2 (MetalLB service IPs), and on `virt-handler` having a migration-network address via the `lm-network` NetworkAttachmentDefinition (NAD).
 
-Run these checks from the *Cluster Terminal*. When verification looks good, continue to xref:#cclm_concepts[Cross-Cluster Live Migration] for concepts and the MTV hands-on migration.
+Run these checks from the *Cluster Terminal*. When verification looks good, continue to xref:#cclm_without_acm[Cross-Cluster Live Migration Without ACM] for the hands-on MTV migration.
 
 === HyperConverged live-migration config
 
@@ -202,12 +202,12 @@ From a source sync-controller pod, TCP connect to the destination sync endpoint 
 If sync pods flap or the LB IP does not stick, see xref:#known_issues[Known Issues] (`sync-role=leader`).
 ====
 
-[[cclm_concepts]]
-== Cross-Cluster Live Migration (CCLM)
+[[cclm_without_acm]]
+== Cross-Cluster Live Migration Without ACM
 
 Cross-cluster live migration builds on *decentralized live migration*, an advanced form of the xref:01-advance.adoc#storage_mig[storage live migration] covered in the Advanced Operators page. It lets you move a running *VirtualMachine* between namespaces in one cluster, or between remote OpenShift clusters.
 
-This Troshka environment is set up for a real dual-cluster migration: you will migrate a seed VM from the *source* cluster to the *destination* cluster with Migration Toolkit for Virtualization (MTV). Complete xref:#verify_sync[Verify Sync Controllers] before the hands-on steps below. The interactive Arcade demo at the end is optional context and does not replace the MTV exercise.
+This Troshka environment is set up for a real dual-cluster migration: you will migrate a seed VM from the *source* cluster to the *destination* cluster with Migration Toolkit for Virtualization (MTV), driving both clusters by hand — no central management plane involved. Complete xref:#verify_sync[Verify Sync Controllers] before the hands-on steps below. After this task, xref:#cclm_with_acm[Cross-Cluster Live Migration with ACM] adds ACM to the picture, and xref:#governance[Governance with ACM Policies] shows how to enforce the same configuration at fleet scale.
 
 CCLM is useful when you need to:
 
@@ -299,21 +299,252 @@ The VM should appear `Running` on destination. On source, the original VM/VMI sh
 
 If the seed VM has a guest network, open a console and run a continuous ping to a peer while the plan runs — the guest should keep responding across the handoff when live migration succeeds.
 
-[[cclm_arcade]]
-=== Interactive Demo (optional)
 
-After you complete the MTV migration above, you can optionally click through this Arcade demo for a related RHACM fleet-management walkthrough. The embedded demo shows a cross-cluster live migration between two remote OpenShift Virtualization clusters managed by Red Hat Advanced Cluster Management for Kubernetes.
+[[cclm_with_acm]]
+== Cross-Cluster Live Migration with ACM
+
+In the previous task you drove CCLM by hand: prerequisites confirmed cluster by cluster, plan created directly in MTV. Red Hat Advanced Cluster Management (ACM 2.17.3) adds the fleet-level layer on top — in this environment it runs as the hub on the *source* cluster. To be precise about what changes: migration plans still execute through MTV providers; ACM does not replace the migration stack. What ACM adds is centralized visibility and control across every cluster you manage — one console for the whole fleet, fleet-wide search, and policy-based configuration and governance (the next task).
+
+A security-focused walkthrough of governing VM workloads at fleet scale — compliance policies, NetworkPolicies as code, audit logging, and RHACS integration — is covered in xref:03-security.adoc#advanced_cluster_security[Advanced Cluster Security with RHACM and RHACS] on the Security & Compliance page.
+
+=== View the fleet from the hub
+
+. From the Cluster Terminal, switch to the source context — the ACM hub — and list the managed clusters:
++
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get managedclusters
+----
++
+[,shell,subs="attributes"]
+.Expect
+----
+NAME              HUB ACCEPTED   MANAGED CLUSTER URLS   JOINED   AVAILABLE   AGE
+local-cluster     true           https://api...:6443    True     True        26h
+----
++
+NOTE: The hub always manages *local-cluster* (itself). ACM is installed on the source cluster only in this environment, so *destination* is not managed by default.
+
+. From the *Source Console*, use the perspective switcher next to the OpenShift logo to change from *local-cluster* to *All Clusters*, then go to *Infrastructure* -> *Clusters*. This is the fleet view: every cluster the hub manages, its health, and its Kubernetes version in one place.
++
+// TODO(image): module-02-multicluster/all-clusters-console.png — All Clusters perspective, Infrastructure > Clusters list showing local-cluster Ready.
+// image::module-02-multicluster/all-clusters-console.png[title="All Clusters console", link=self, window=blank, width=100%]
+
+. (Optional) Import the *destination* cluster so the hub manages it too:
+   * Click *Import cluster* and choose *Import an existing cluster*, naming it *destination*.
+   * The console generates an import command — run it from the Cluster Terminal after switching to the destination context (`oc config use-context destination`).
+   * Wait for the cluster to show *Ready*: the ACM agent (klusterlet) is being installed on destination.
++
+NOTE: Importing installs the klusterlet agent on the destination cluster. If your lab environment blocks that connectivity, you can complete the rest of this module with the hub managing *local-cluster* alone.
+
+=== Find VMs across the fleet
+
+. In the *All Clusters* console, open *Search* and query:
++
+[source,text]
+----
+kind:virtualmachine
+----
++
+// TODO(image): module-02-multicluster/acm-search-vm.png — Search results listing VirtualMachine objects across managed clusters.
+// image::module-02-multicluster/acm-search-vm.png[title="Fleet-wide VM search", link=self, window=blank, width=100%]
+
+. Without leaving the search view you can see every VM the hub knows about, which cluster and namespace it lives in, and jump straight to its YAML — the fleet-level answer to "where is this VM running?", which in the previous task meant checking both clusters separately.
+
+=== Guided walkthrough: ACM-managed migration (optional)
+
+You can optionally click through this Arcade demo for a related RHACM fleet-management walkthrough. The embedded demo shows a cross-cluster live migration between two remote OpenShift Virtualization clusters managed by Red Hat Advanced Cluster Management for Kubernetes.
 
 ++++
 <!--ARCADE EMBED START--><div style="position: relative; padding-bottom: calc(52.9167% + 41px); height: 0px; width: 100%;"><iframe src="https://demo.arcade.software/kCWUcu3QY39Hfa1lNpRu?embed&embed_mobile=tab&embed_desktop=inline&show_copy_link=true" title="Whats New in OpenShift 4.21: Cross-cluster Live Migration" frameborder="0" loading="lazy" webkitallowfullscreen mozallowfullscreen allowfullscreen allow="clipboard-write" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; color-scheme: light;" ></iframe></div><!--ARCADE EMBED END-->
 ++++
 
-[[cclm_with_acm]]
-== CCLM with ACM
+[[governance]]
+== Governance with ACM Policies
 
-Red Hat Advanced Cluster Management (ACM) adds fleet-level control on top of CCLM: centralized migration orchestration, policy-based VM placement and migration decisions, automated failover for disaster recovery, and multi-cluster compliance and governance.
+Everything in xref:#cclm_without_acm[the first task] worked because *each* cluster was configured by hand: the `decentralizedLiveMigration` feature gate, the migration network, the shared storage. Hand-configuration does not scale to a fleet and drifts over time. ACM governance lets you declare the desired configuration once on the hub and have it enforced on every managed cluster.
 
-A security-focused walkthrough of governing VM workloads at fleet scale — compliance policies, NetworkPolicies as code, audit logging, and RHACS integration — is covered in xref:03-security.adoc#advanced_cluster_security[Advanced Cluster Security with RHACM and RHACS] on the Security & Compliance page.
+ACM governance is built from four objects, all created in the same namespace on the hub:
+
+[cols="1,2",options="header"]
+|===
+|Object |Role
+
+|*Policy*
+|Groups one or more policy templates and carries the fleet-wide `remediationAction` (`inform` reports drift, `enforce` also fixes it)
+
+|*ConfigurationPolicy*
+|The actual check or remediation — which object must exist, and with which settings
+
+|*Placement*
+|Selects the managed clusters the policy applies to, by label
+
+|*PlacementBinding*
+|Binds the Policy to the Placement
+|===
+
+In this task you will enforce the exact prerequisite you confirmed by hand in xref:#verify_sync[Verify Sync Controllers] — the `decentralizedLiveMigration` feature gate — on every OpenShift cluster in the fleet.
+
+=== Create the governance policy
+
+. From the Cluster Terminal, stay in the source context (the hub) and create a namespace to hold root policies:
++
+[source,sh,role=execute]
+----
+oc config use-context source
+oc new-project policies
+----
++
+NOTE: Skip this step if the `policies` project already exists.
+
+. Save the following manifest as `cclm-governance.yaml` and apply it with `oc apply -f cclm-governance.yaml`. It defines all four governance objects at once:
++
+[source,yaml]
+----
+apiVersion: policy.open-cluster-management.io/v1
+kind: Policy
+metadata:
+  name: cclm-hyperconverged-config
+  namespace: policies
+  annotations:
+    policy.open-cluster-management.io/standards: NIST SP 800-53
+    policy.open-cluster-management.io/categories: CM Configuration Management
+    policy.open-cluster-management.io/controls: CM-2 Baseline Configuration
+spec:
+  disabled: false
+  remediationAction: enforce
+  policy-templates:
+    - objectDefinition:
+        apiVersion: policy.open-cluster-management.io/v1
+        kind: ConfigurationPolicy
+        metadata:
+          name: cclm-feature-gate
+        spec:
+          remediationAction: enforce
+          severity: medium
+          object-templates:
+            - complianceType: musthave
+              objectDefinition:
+                apiVersion: hco.kubevirt.io/v1beta1
+                kind: HyperConverged
+                metadata:
+                  name: kubevirt-hyperconverged
+                  namespace: openshift-cnv
+                spec:
+                  featureGates:
+                    decentralizedLiveMigration: true
+---
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: ManagedClusterSetBinding
+metadata:
+  name: global
+  namespace: policies
+spec:
+  clusterSet: global
+---
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: cclm-openhift-clusters
+  namespace: policies
+spec:
+  predicates:
+    - requiredClusterSelector:
+        labelSelector:
+          matchLabels:
+            vendor: OpenShift
+---
+apiVersion: policy.open-cluster-management.io/v1
+kind: PlacementBinding
+metadata:
+  name: cclm-hyperconverged-config-binding
+  namespace: policies
+placementRef:
+  name: cclm-openhift-clusters
+  apiGroup: cluster.open-cluster-management.io
+  kind: Placement
+subjects:
+  - name: cclm-hyperconverged-config
+    apiGroup: policy.open-cluster-management.io
+    kind: Policy
+----
++
+Read it from the bottom up: the *Placement* selects every cluster labeled `vendor=OpenShift` (ACM labels all OpenShift managed clusters this way, including *local-cluster*), from the default `global` cluster set. The *PlacementBinding* hands the *Policy* to that placement, and the policy's *ConfigurationPolicy* requires a *HyperConverged* CR with `decentralizedLiveMigration: true`. Because the remediation action is `enforce`, ACM does not just report a missing or changed gate — it puts it back.
+
+=== Verify compliance
+
+. Check the policy status from the hub:
++
+[source,sh,role=execute]
+----
+oc config use-context source
+oc get policies -n policies
+----
++
+[,shell,subs="attributes"]
+.Expect
+----
+NAME                         REMEDIATION ACTION   COMPLIANCE STATE   AGE
+cclm-hyperconverged-config   enforce              Compliant          1m
+----
++
+The source cluster already has the gate enabled — you confirmed it in xref:#verify_sync[Verify Sync Controllers] — so the policy reports *Compliant*.
+
+. See which clusters the placement selected:
++
+[source,sh,role=execute]
+----
+oc get placementdecisions.cluster.open-cluster-management.io -n policies   -o json | jq -r '.items[].status.decisions[] | .clusterName'
+----
++
+Expect *local-cluster*, plus *destination* if you imported it in xref:#cclm_with_acm[the ACM task].
+
+. Drill into the per-cluster compliance:
++
+[source,sh,role=execute]
+----
+oc get policy cclm-hyperconverged-config -n policies   -o jsonpath='{range .status.status[*]}{.clustername}{"	"}{.compliant}{"
+"}{end}'
+----
+
+. In the console, the same picture is under *Governance* in the *All Clusters* perspective: the policy, its templates, and each cluster's compliance state.
++
+// TODO(image): module-02-multicluster/governance-policy-compliant.png — All Clusters Governance view showing cclm-hyperconverged-config Compliant.
+// image::module-02-multicluster/governance-policy-compliant.png[title="Governance policy compliant", link=self, window=blank, width=100%]
+
+=== Watch governance enforce the configuration (optional)
+
+This short demo shows the difference between `inform` and `enforce`: you will introduce configuration drift and watch ACM heal it. Flipping the gate only adds or removes the `virt-synchronization-controller` control-plane component — running VMs are not affected — and the end state is exactly the state the lab started in.
+
+. From the Cluster Terminal (source context), simulate drift by disabling the gate:
++
+[source,sh,role=execute]
+----
+oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type json   -p '[{"op":"replace","path":"/spec/featureGates/decentralizedLiveMigration","value":false}]'
+----
+
+. Within a couple of minutes the policy flips to *NonCompliant*:
++
+[source,sh,role=execute]
+----
+oc get policies -n policies
+----
+
+. Because the policy is set to `enforce`, ACM then re-applies the gate on its own. Confirm it healed:
++
+[source,sh,role=execute]
+----
+oc get hyperconverged -n openshift-cnv   -o jsonpath='{.spec.featureGates.decentralizedLiveMigration}{"
+"}'
+----
++
+.Expect
+----
+true
+----
++
+NOTE: If the value has not returned to `true` after a few minutes, re-apply the patch above with `"value":true` to restore the lab's starting state.
 
 [[known_issues]]
 == Known Issues
@@ -359,6 +590,6 @@ Cross-cluster provider discovery and some control-plane paths use Submariner. If
 
 == Summary
 
-You verified the sync controllers and migration network on both clusters, then used MTV to live-migrate a running VM from *source* to *destination* — the core CCLM workflow. If a step fails, check xref:#known_issues[Known Issues], or revisit xref:#verify_sync[Verify Sync Controllers].
+You verified the sync controllers and migration network on both clusters, then used MTV to live-migrate a running VM from *source* to *destination* — the core CCLM workflow, driven entirely by hand. You then looked at the same fleet through ACM: hub visibility, an optional import of the destination cluster, and fleet-wide search. Finally, you turned the hand-done CCLM prerequisites into an enforced governance policy — the ACM pattern for keeping a whole fleet CCLM-ready. If a step fails, check xref:#known_issues[Known Issues], or revisit xref:#verify_sync[Verify Sync Controllers].
 
-These multi-cluster capabilities enable enterprise-grade infrastructure resilience: disaster recovery through automated cross-cluster migration, workload placement across regions, centralized governance through ACM, and zero-downtime operations. Proceed to the security module to explore advanced VM operations.
+These multi-cluster capabilities enable enterprise-grade infrastructure resilience: disaster recovery through cross-cluster migration, workload placement across regions, policy-based governance through ACM, and zero-downtime operations. Proceed to the security module to explore advanced VM operations.

@@ -40,8 +40,9 @@ Together, these products give you a single place to host and operate the workloa
 
 === *Multi-Cluster*
   - Verify Sync Controllers
-  - CCLM concepts and the hands-on MTV migration
+  - CCLM without ACM (hands-on MTV migration)
   - CCLM with ACM
+  - Governance with ACM policies
   - Known Issues
 
 === *Security & Compliance*
