@@ -75,7 +75,7 @@ image::module-01-day-to-day/22-rhcos4_mod_rules.png[title="RHCOS4-Moderate Rules
 +
 . When you are done reviewing the rules, return to the *Operator details* page by clicking your browser's _back button_ twice.
 +
-NOTE: Additional details on the profiles available can be found https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/security_and_compliance/compliance-operator#compliance-operator-supported-profiles[here^].
+NOTE: Additional details on the profiles available can be found https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/security_and_compliance/compliance-operator#compliance-operator-supported-profiles[here^].
 +
 . Next we want to create a *ScanSettingBinding*, pairing a *Profile* with our *ScanSetting* definition we created.
 We do this by navigating to the *Scan Setting Binding* tab, and clicking the *Create ScanSettingBinding* button.
@@ -389,12 +389,18 @@ spec:
         name: default
 ----
 
-Retrieve compliance state from RHACM hub:
+Retrieve the compliance scan results — each result reports a `STATUS` (`PASS`, `FAIL`, `INFO`, `MANUAL`, ...) and a `SEVERITY`:
 
 [source,sh,role=execute]
 ----
-oc get compliancecheck -A --as=system:admin \
-  -o custom-columns=NAME:.metadata.name,STATUS:.status.checkStatus,SEVERITY:.status.severity
+oc get compliancecheckresults -A
+----
+
+To list only failing checks:
+
+[source,sh,role=execute]
+----
+oc get compliancecheckresults -A -l compliance.openshift.io/check-status=FAIL
 ----
 
 === Audit and forensics

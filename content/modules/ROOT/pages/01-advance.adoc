@@ -427,7 +427,7 @@ image::exercise2/pod-cpu-details.png[title="Confirm number of CPUs", link=self, 
 [[understanding_memory]]
 === Understanding Memory Overcommit
 
-Prior to the release of OpenShift 4.21, based on Kubernetes 1.21, there was not a generally available native SWAP implementation in Kubernetes. In earlier releases OpenShift Virtualization worked around this lack of feature availability by utilizing the *wasp-agent* add-on.
+Prior to the release of OpenShift 4.21, based on Kubernetes 1.34, there was not a generally available native SWAP implementation in Kubernetes. In earlier releases OpenShift Virtualization worked around this lack of feature availability by utilizing the *wasp-agent* add-on.
 
 Refer to the https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/postinstallation-configuration#virt-using-wasp-agent-to-configure-higher-vm-workload-density_virt-configuring-higher-vm-workload-density[wasp-agent component documentation] for more information.
 
@@ -458,7 +458,7 @@ or, with 150% overcommit
 ====
 Memory overhead per virtual machine ≈ (0.002 × requested memory) + 218 MiB + 8 MiB × (number of vCPUs) + 16 MiB × (number of graphics devices) + (additional memory overhead)
 
-Please see the section on https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/installing#memory-overhead_preparing-cluster-for-virt[virtual machine memory overhead^] in the OpenShift Virtualization docs.
+Please see the section on https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/installing#memory-overhead_preparing-cluster-for-virt[virtual machine memory overhead^] in the OpenShift Virtualization docs.
 ====
 
 [[verifying_memory]]
@@ -1296,7 +1296,7 @@ IMPORTANT: Stop the *node-affinity-vm*, *pod-affinity-vm*, and *pod-anti-affinit
 
 === Introduction
 
-In Kubernetes, on which OpenShift is based, the default behavior when a node starts to feel pressure from a lack of physical resources (CPU/Memory) is to kill running workloads to free up those resources. It does this by using the kube-descheduler to evict pods and have them rescheduled on other nodes with more free resources.
+In Kubernetes, on which OpenShift is based, the default behavior when a node starts to feel pressure from a lack of physical resources (CPU/Memory) is to evict running workloads to free up those resources. The *kubelet* handles this node-level eviction: it terminates pods—lowest-priority and best-effort workloads first—once eviction thresholds are crossed, ordered by quality-of-service class, and controllers reschedule the evicted pods onto other nodes with more free resources. The *descheduler* covered in this section is an optional operator that goes further, proactively rebalancing workloads before a node gets that tight.
 
 In the case of a containerized application with many replicas this often isn't a problem, but in the case of a virtual machine which is a stateful workload, this behavior can lead to serious issues.
 
