@@ -1,0 +1,539 @@
+= OpenShift Virtualization 5
+
+This page covers day-2 operator tasks that are specific to *OpenShift Virtualization 5.x*. The base lab in this showroom runs OpenShift Virtualization *4.22*, so these exercises belong on their own page: each task requires a separate OpenShift Virtualization *5.0* (or later) environment, and the final section provides draft 5.1 validation tasks for the author and team to review.
+
+Every task on this page is *independent*: each one sets up its own project, its own disposable virtual machine (VM), and everything else it needs, using web console UI steps. You can run any single task on a suitable cluster *without completing any other task on this page and without completing the xref:00-basics.adoc[basics] or xref:01-advance.adoc[advanced operators] modules first* — concise VM-creation instructions are copied into each task. Tasks share nothing: VMs, disks, role bindings, templates, and migration outputs are task-scoped and uniquely named.
+
+[[virt5_prereqs]]
+== Prerequisites and environment requirements
+
+These apply to every task; each task restates what it specifically needs.
+
+* An OpenShift cluster running *OpenShift Virtualization 5.0 or later*. The latest stable release of OpenShift Virtualization 5.0 is *5.0.0*, and each minor version of OpenShift Virtualization is supported only with the corresponding OpenShift Container Platform version — you must run OpenShift Virtualization 5.0 on OpenShift Container Platform 5.0. See the https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/discover-conditional_virt_supported_cluster_version[supported cluster versions for OpenShift Virtualization^] and https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/updating[updating^] documentation.
+* Web console access with a user account that can create projects and virtual machines (or an administrator who will create them for you).
+* A disposable mindset: every task creates its own disposable project and disposable VMs. Do not point any task at a VM that hosts real work.
+* The command-line tools are *optional* on this page: `oc` (optional read-only verification checks, labeled per task), `kubectl` (administrator-only storage-migration permission fallback in the storage task), and `virtctl` (optional alternative to console state controls). All required steps are performed in the web console UI.
+
+[IMPORTANT]
+====
+This lab's provisioned environment (see xref:index.adoc#labenvironment[Lab Environment]) runs OpenShift Virtualization *4.22.12*. The features on this page are tagged against *OpenShift Virtualization 5.0* and may be missing, different, or Technology Preview in 4.22. Do not run these tasks on the 4.22 base lab — provision or request a suitable 5.x environment first.
+====
+
+[[virt5_5_0_tasks]]
+== OpenShift Virtualization 5.0 tasks
+
+The tasks below use only capabilities documented in the https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/whats_new-virt_5_0_release_notes_content[OpenShift Virtualization 5.0 release notes^] and the https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0[OpenShift Virtualization 5.0 documentation^], plus console procedures documented in this showroom's base modules and the https://docs.redhat.com/en/documentation/openshift_container_platform/5.0[OpenShift Container Platform 5.0 documentation^]. Each task names the release note that introduced the capability so you can check it against your installed version.
+
+[[virt5_cdrom]]
+=== Insert and eject a CD-ROM in a running VM
+
+*OpenShift Virtualization 5.0 (CNV-82742).* The `DeclarativeHotplugVolumes` feature gate is now *enabled by default* in the `HyperConverged` CR, so you can insert and eject CD-ROM storage in a running VM without restarting it and without changing the default configuration. The older `HotplugVolume` feature gate is deprecated and will be replaced by `DeclarativeHotplugVolumes`; note that it does not support hot plugging ephemeral volumes.
+
+Setting up the virtual CD-ROM drive requires one VM start or restart. After the drive exists, you can inject and eject ISO images while the VM runs.
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* An ISO file on your local machine that you can upload during the procedure (or an ISO image already available as a volume in the cluster).
+* A VM you are allowed to start and restart — the setup below creates a disposable one for you.
+
+==== Set up your own disposable VM (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: in the left side menu click *Home* → *Projects*, click *Create Project*, name it `virt5-cdrom-lab`, and click *Create*. (If your account cannot create projects, ask an administrator to create it.)
+. Switch to the Virtualization perspective: click the perspective switcher (*Core Platform*) at the top of the left side menu and select *Virtualization*. Dismiss the welcome prompt if it appears.
+. In the left side menu click *VirtualMachines*. In the project column, select `virt5-cdrom-lab`, and click *Create VirtualMachine* → *From template*.
+. In the catalog, select the *Fedora VM* tile.
+. Change the VM name to `cdrom-demo-vm` and click *Quick create VirtualMachine*. The template's default storage (the cluster's default storage class) is fine for this task.
+. Wait for the status to progress *Provisioning* → *Starting* → *Running*.
+. (The VM can stay stopped after setup if you prefer — the CD-ROM procedure below includes the required start/restart. To open the guest console later, use the *Console* tab on the VM details page.)
+
+==== Insert and eject a CD-ROM from the web console
+
+. Go to *Virtualization* → *VirtualMachines* and click `cdrom-demo-vm` to open its details page.
+. Click the *Configuration* tab.
+. Open the *Storage* pane.
+. Click *Add*. A drop-down menu opens.
+. Click *CD-ROM*.
+. In the *Name* field, add a name for the CD-ROM drive device.
+. Select the ISO image to add to the drive as a CD-ROM volume: click the drop-down button and select from the volumes available in the cluster.
++
+Alternatively, upload a new ISO file and insert it into the CD-ROM drive after it is created:
++
+* Ensure that the *Upload a new ISO file to the cluster* line is checked.
+* Drag and drop an ISO file in the *Upload ISO* field, or click *Upload* and select the ISO image that you want to upload.
+* In the *Upload mode* field, select *Mount uploaded ISO as DataVolume*.
+. Click *Add*. The CD-ROM drive is added to the *Storage* list.
+. Start or restart the VM from the UI: on the VM details page, if the VM is stopped click *Start*; if it is already running, click *Restart* (both controls are on the VM details page header / *Actions* → *Control* menu). Wait for it to report *Running*. This one-time start or restart creates the CD-ROM drive; later media changes do not require it.
+. To insert the ISO file attached to the CD-ROM drive as a CD-ROM volume into the VM, click the *Options* menu ⋮ next to the CD-ROM drive, and click *Inject*. You can do this while the VM is running.
+. Optional: In the guest operating system, verify that the CD-ROM has been detected (see *Verify*).
+
+==== Verify
+
+* With the drive set up and the VM *Running*, click *Options* ⋮ → *Inject* and *Options* ⋮ → *Eject* from the *Configuration* → *Storage* pane and confirm the VM stays in the *Running* state throughout (watch the status on the VM details page).
+* Confirm the guest OS detects the inserted CD-ROM: open the *Console* tab on the VM details page (click *Connect* if needed and log in with the credentials shown above the console window), and list the block devices or check the file manager inside the guest.
+* Optional CLI check: `oc get vm cdrom-demo-vm -n virt5-cdrom-lab` from a terminal with cluster access shows the VM state.
+
+==== Cleanup
+
+* Click the *Options* menu ⋮ next to the CD-ROM device in the web console and select *Eject*.
+* Remove the CD-ROM drive from the VM's *Configuration* → *Storage* pane if you no longer need it.
+* Stop the VM with the *Stop* control on the VM details page (or *Actions* → *Control* → *Stop*).
+* This task created only the `virt5-cdrom-lab` project, the `cdrom-demo-vm` VM and its disks, and any uploaded ISO DataVolume. When your team is finished, delete the VM (delete action in the *VirtualMachines* list or on the VM details page) or have an administrator delete the disposable project.
+
+Full procedure: https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/managing-vms#virt-inserting-cd-roms-in-virtual-machines[Insert a CD-ROM into a running VM from the web console^]. VM creation and console-access steps follow this showroom's documented console flow (xref:00-basics.adoc#create_vm[Create a Linux Virtual Machine]).
+
+[[virt5_network_hotswap]]
+=== Hot swap a VM secondary network
+
+*OpenShift Virtualization 5.0 (CNV-92410).* You can change the network that a running VM interface uses. Hot swapping preserves the workload and avoids a reboot: the change is transparent to the guest operating system and keeps properties such as the MAC address. The pending network change triggers a live migration that connects the VM to the new network.
+
+Hot swapping applies to secondary networks attached by using a `NetworkAttachmentDefinition` or `ClusterUserDefinedNetwork` manifest — you cannot hot swap the primary pod network. Supported source and target networks are OVN-Kubernetes localnet and Linux bridge secondary networks.
+
+Understand the limitations before you start:
+
+* Hot swapping only works for VMs that are live migratable.
+* Network connectivity might be interrupted during the live migration process.
+* If you update network references for multiple VMs, the updates might be queued because only a limited number of live migrations can run in parallel across the cluster.
+* You cannot hot swap to a new network binding type or a CNI plugin (for example, you cannot change from bridge binding to SR-IOV binding).
+* The target `NetworkAttachmentDefinition` or `ClusterUserDefinedNetwork` object must be valid and all referenced resources such as bridges, VLANs, and network resources must exist. Migration completes even if the network configuration is invalid, but the VM will lose network connectivity.
+* If the new network requires a different IP configuration, such as a different subnet or gateway, you must reconfigure the guest operating system network settings. The hot swap does not automatically update the guest network configuration.
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* A cluster with the capacity to live-migrate the VM (for example, at least two schedulable worker nodes).
+* Valid *source* and *target* secondary networks in the task's project, provisioned by your administrator: two `NetworkAttachmentDefinition` objects of a supported type (OVN-Kubernetes localnet or Linux bridge) named `netswap-source-net` and `netswap-target-net`, with the referenced bridges and VLANs present on the nodes the VM can live-migrate to. This guide does not create network definitions — network infrastructure is an administrator-provisioned prerequisite. Ask your administrator to provision both into `virt5-netswap-lab` after you create the project in the setup below, and to confirm they are valid before you start.
+* From your administrator, guest IP addressing for both secondary networks and a reachable test endpoint on each (for example an IP or service reachable from the guest through `netswap-source-net` before the swap and through `netswap-target-net` after it). Hot swapping does not reconfigure guest addressing, so the administrator-provided plan is required to prove connectivity in *Verify*.
+
+==== Set up your own disposable VM with a secondary interface (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-netswap-lab`, click *Create* (or ask an administrator).
+. Ask your administrator to provision the two administrator-provided networks `netswap-source-net` and `netswap-target-net` into `virt5-netswap-lab` (see *Prerequisites*), together with the guest addressing plan and the reachable test endpoints.
+. Switch to the Virtualization perspective and click *VirtualMachines* in the left side menu.
+. In the project column select `virt5-netswap-lab` and click *Create VirtualMachine* → *From template*.
+. Select the *Fedora VM* tile, change the VM name to `netswap-demo-vm`, and click *Quick create VirtualMachine* (template default storage).
+. Wait for *Provisioning* → *Starting* → *Running*.
+. Attach the secondary interface to the *source* network (per this showroom's documented xref:01-advance.adoc#nic[Adding a NIC to a Running VM] flow): on the `netswap-demo-vm` details page, click the *Configuration* tab and select the *Network interfaces* subtab, click *Add network interface*, provide the name `netswap-review-nic`, keep the model *virtio*, and select `virt5-netswap-lab/netswap-source-net` from the *Network* drop-down; click *Save*. The default pod interface stays untouched.
+. The new interface row shows a *Pending* label with a *Pending Changes* banner; per the documented flow, a restart or migration is required for the addition to take effect. Apply it from the UI: click *Restart* on the VM details page (or *Actions* → *Control* → *Restart*) and wait for *Running*, then confirm `netswap-review-nic` no longer shows *Pending*.
+. Establish the source-network baseline before touching anything: record the node shown in the *General* box of the details page, and record the MAC address of `netswap-review-nic` as shown on the *Network interfaces* subtab (confirm the MAC display on your console version). Then, from the *Console* tab of the details page (log in with the credentials above the console window), confirm the guest reaches the administrator-provided test endpoint for `netswap-source-net` using the administrator's addressing plan. The VM is now *Running* and live migratable.
+
+==== Hot swap by using the web console
+
+. Navigate to *Virtualization* → *VirtualMachines* in the web console.
+. Click `netswap-demo-vm` to view the *VirtualMachine* details page (confirm it shows *Running*).
+. Click the *Configuration* tab and then click the *Network interfaces* tab.
+. Click the *Options* menu ⋮ beside the secondary interface `netswap-review-nic` — *select only this interface, and never the default pod interface*: hot swapping does not support the primary pod network, so editing the default interface is outside the documented behavior. Select *Edit*.
+. Select `netswap-target-net` from the *Network* list.
+. Click *Save*.
++
+The network interface row displays a *Pending* label. A warning banner indicates that the VM has pending network changes. The pending changes are applied by the live migration that the update triggers — reported as the `MigrationRequired` condition with reason `AutoMigrationDueToLiveUpdate` — or during the next reboot if the VM cannot migrate.
+
+==== Verify
+
+. In the web console, on the `netswap-demo-vm` details page, click the *Diagnostics* tab and check the *Status conditions* table: the `MigrationRequired` condition is listed with the reason `AutoMigrationDueToLiveUpdate`. After the live migration completes, the `MigrationRequired` condition disappears and the *Pending* label is removed from the network interface.
+. Watch the VM status move *Running* → *Migrating* → *Running* on the details page, and confirm the *General* box on the details page shows the VM now resident on a different node than before the swap.
+. Confirm the swap from the UI: open the *Console* tab on the VM details page (click *Connect* if needed and log in with the credentials shown above the console window). The VM was not rebooted; the guest reached the administrator-provided test endpoint for `netswap-target-net` using the administrator's addressing plan. If the target network uses a different subnet or gateway, reconfigure the guest operating system network settings per the administrator's plan — the hot swap does not update the guest configuration. If the target network definition was invalid, the migration still completes but the VM loses network connectivity: restore the original network with the same procedure.
+. Confirm the swap in the console: on the *Network interfaces* subtab, `netswap-review-nic` now lists `netswap-target-net` and its MAC address matches the baseline recorded in the setup (hot swapping keeps properties such as the MAC address); the default pod interface is unchanged.
+. Optional CLI check (read-only): from a terminal with cluster access, `oc get vmi netswap-demo-vm -n virt5-netswap-lab -o jsonpath='{.status.conditions[?(@.type=="MigrationRequired")]}'` returns the same condition while the migration is pending:
++
+[source,sh]
+----
+{"type":"MigrationRequired","status":"True","lastProbeTime":null,"lastTransitionTime":"2024-05-27T10:15:30Z","reason":"AutoMigrationDueToLiveUpdate","message":""}
+----
+
+==== Cleanup
+
+* Restore the source network from the UI: on the *Network interfaces* subtab, open the options menu ⋮ beside `netswap-review-nic` — only this secondary interface, never the default pod interface — select *Edit*, choose `netswap-source-net`, and click *Save*. Wait for the live migration to complete (watch the *Diagnostics* tab and the VM status on the details page).
+* Alternatively, stop the VM with the *Stop* control on the VM details page (or *Actions* → *Control* → *Stop*).
+* Leave the administrator-provisioned network definitions in place; they are managed by your administrator and live in the same project as the demo VM.
+* This task created only the `virt5-netswap-lab` project, the `netswap-demo-vm` VM and its disks, the `netswap-review-nic` secondary interface, and the migration record. When your team is finished, delete the VM or have an administrator delete the disposable project (the administrator-provided networks are removed with it or retained per your administrator's choice).
+
+Full procedure: https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/networking[virtualization networking — Hot swapping a virtual machine secondary network^]. VM creation, console-access, and secondary-NIC-attach steps follow this showroom's documented console flows (xref:00-basics.adoc#create_vm[Create a Linux Virtual Machine], xref:01-advance.adoc#nic[Adding a NIC to a Running VM], xref:01-advance.adoc#_live_migration[Live Migration]).
+
+[[virt5_storage_migration]]
+=== Bulk storage-class migration across running and stopped VMs
+
+*OpenShift Virtualization 5.0 (CNV-81481, CNV-73500).* Bulk storage-class migration now supports storage class migration for VMs *in any state*: you can select both running and stopped VMs in a single console migration plan.
+
+The console offers a *Keep original volumes at source after successful migration* checkbox. For this exercise, *always select it*, whatever the console's default state, and do not rely on either retention behavior — see the known issue below.
+
+[WARNING]
+====
+A known issue (CNV-68996) can make a storage migration report the `Completed` phase within milliseconds of starting, before any data is copied. If the source volumes are then decommissioned, the controller can delete source PVCs even though the migration never copied their contents. *Keep the* *Keep original volumes at source after successful migration* *checkbox selected for this exercise*, verify the target volumes before treating the migration as complete, and leave source-volume removal to the cleanup guidance at the end of this task.
+====
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* Two usable storage classes in the cluster: the storage class the VM disks use by default and a migration target, with sufficient capacity in the target for the migrated disks. Volumes that cannot be migrated are greyed out and cannot be selected in the console.
+* Storage-migration permission for your user in the task's project. Permissions to perform storage migrations are not part of the administrative or editing roles in the cluster by default — a cluster administrator grants them as shown in the setup (UI step with a CLI administrator fallback).
+
+==== Set up your own disposable VMs and permissions (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-strmig-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective and click *VirtualMachines* in the left side menu.
+. In the project column select `virt5-strmig-lab` and click *Create VirtualMachine* → *From template*; select the *Fedora VM* tile, name the VM `strmig-run-vm`, and click *Quick create VirtualMachine*. Wait for *Running*.
+. Create the second VM the same way, named `strmig-stop-vm`, and once it is *Running*, stop it with the *Stop* control on its details page (or *Actions* → *Control* → *Stop*) and wait for *Stopped*. Having one running and one stopped VM is the point of this exercise.
+. Ask a cluster administrator to grant your user single-namespace storage-migration permission in `virt5-strmig-lab`. The administrator can use either of these two methods (both are administrator actions, not learner steps):
++
+*Web console (RoleBindings page, per the OpenShift getting-started documentation):* navigate to *User Management* → *RoleBindings*, click *Create binding*, select `Namespace role binding (RoleBinding)`, enter the name `strmig-migrate-rb`, set *Namespace* to `virt5-strmig-lab`, set *Role name* to `migrations.kubevirt.io:storagemigrate`, set *Subject* to `User` and *Subject name* to your lab username, and click *Create*.
++
+*CLI fallback:* from an administrator terminal:
++
+[source,sh,role=execute]
+----
+kubectl create rolebinding strmig-migrate-rb \
+  --clusterrole=migrations.kubevirt.io:storagemigrate \
+  --user=<user_name> -n virt5-strmig-lab
+----
+
+==== Migrate VM disks to a different storage class
+
+. Navigate to *Virtualization* → *VirtualMachines* in the web console.
+. Click the *Virtual machines* tab.
+. Select `strmig-run-vm` and `strmig-stop-vm` using the checkboxes to the left of the *Name* field.
+. Click the *Actions* menu and select *Migration* → *Storage*.
+. On the *Migration details* page, perform the following actions:
+   * Enter a migration plan name in the *VirtualMachine storage migration plan name* field or use the provided default.
+   * Use the provided option buttons to select whether to migrate *The entire VirtualMachine* or *Selected volumes*.
+   * If you selected *Selected volumes* in the previous step, use the provided checkboxes to select the volumes to migrate. Volumes that cannot be migrated have a greyed-out checkbox.
+   * Click *Next*.
++
+NOTE: If you select *The entire VirtualMachine*, all disks on all selected VMs are migrated to the same target storage.
+. On the *Source and target StorageClass* page, perform the following actions:
+   * Select the storage migration target with the *Select the target storage for the VirtualMachine storage migration* drop-down list.
+   * Select the *Keep original volumes at source after successful migration* checkbox so that the source volumes are kept for verification and later administrator-led removal.
+   * Click *Next*.
+. On the *Review* page, confirm the storage migration options.
+. Optional: Click *Back* to move back to previous pages to change storage migration options.
+. Click *Migrate VirtualMachine storage* to start the migration.
+. Stay on the *Migrate VirtualMachine storage* page to watch the progress and wait for the confirmation that the migration completed successfully. You can also click *Overview* on the left side navigation menu and select the *Migrations* tab to see the current migration with a progress bar, or click *View storage migrations* to view all storage migration plans.
+
+==== Verify
+
+. From each VM's details page, navigate to *Configuration* → *Storage*.
+. Verify that all disks have the expected target storage class listed in the *Storage class* column, and note which volumes are the migration targets and which are the kept source volumes.
+. Confirm the migrated data is usable from the UI: `strmig-run-vm` kept operating during the migration (watch its status stay *Running* on the details page); for `strmig-stop-vm`, start it with the *Start* control (or *Actions* → *Control* → *Start*) and confirm it boots from the migrated disk.
+. Optional CLI check (read-only): from a terminal with cluster access, `oc get pvc -n virt5-strmig-lab -o wide` and `oc get storageclass`.
+
+==== Cleanup
+
+* Stop both demo VMs with the *Stop* control on their details pages (or *Actions* → *Control* → *Stop*).
+* Ask the administrator to remove the task-created role binding — from *User Management* → *RoleBindings* in the web console (delete the `strmig-migrate-rb` binding), or from an administrator terminal:
++
+[source,sh,role=execute]
+----
+kubectl delete rolebinding strmig-migrate-rb -n virt5-strmig-lab
+----
+* Do not delete any PVCs as part of this exercise. Source and target volumes must be positively identified before any removal — for example, from the *Storage class* column recorded in the verification step, before and after the migration. If the source volumes need to be reclaimed later, a cluster administrator should use the documented PVC-deletion flow after that identification, or the disposable project can be retired wholesale by an administrator once the team has finished verifying.
+* This task created only the `virt5-strmig-lab` project, the two VMs and their disks, the migration record, and the `strmig-migrate-rb` role binding.
+
+Full procedure: https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/migrate-virt_migrating_bulk_vms_different_storage_class_web[Migrate VM disks to a different storage class^]. Role-binding console steps per the https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/getting_started/openshift-web-console[OpenShift getting-started documentation (Granting view permissions)^]; migration-progress UI per this showroom's xref:01-advance.adoc#storage_mig[Storage Migration] flow.
+
+[[virt5_guest_agent_probe]]
+=== Pause the guest-agent probe during guest updates
+
+*OpenShift Virtualization 5.0 (CNV-82132).* You can temporarily pause `GuestAgentPing` probes on a running virtual machine instance (VMI) by adding the `kubevirt.io/pause-guest-agent-probes=true` annotation. While the annotation is set, `virt-launcher` returns immediate success for `GuestAgentPing` probes without contacting the QEMU guest agent, so the kubelet does not restart the pod — which would destroy the running VM — when the agent is temporarily unavailable, for example during a guest operating system update.
+
+Scope and behavior from the documentation:
+
+* The annotation only affects `GuestAgentPing` probes. HTTP, TCP, and exec probes are not affected.
+* This is a manual, temporary measure: you set the annotation yourself before maintenance and remove it yourself after maintenance completes. The annotation is not set or removed automatically, and probes remain paused indefinitely while it is set.
+* If the `GuestAgentPing` probe is no longer needed, remove the probe from the VM spec instead of keeping the annotation set permanently.
+
+[IMPORTANT]
+====
+*VM vs VMI:* the *VirtualMachine* (`VM`) is the persistent object you created from the template; the *VirtualMachineInstance* (`VMI`) is the running instance that exists while the VM runs. The documented procedure annotates the **VMI**. In the web console, the VMI is found through *Search* with the resource type *VirtualMachineInstance* (see the execution steps). When editing YAML in the console, change only the annotation described here and preserve every other field of the document.
+====
+
+==== Prerequisites
+
+* A user account that can create projects and VMs, and that owns the VM it creates in the task's project (needed to edit its YAML).
+* A guest image with the QEMU guest agent available: the health-check documentation requires the agent installed and enabled inside the VM — if it is not, the probe fails. Many images do not enable the agent by default, so the setup below verifies (and, if needed, installs/enables) the agent from the guest console.
+
+==== Set up your own disposable VM with a guest-agent probe (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-gapause-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective and click *VirtualMachines* in the left side menu.
+. In the project column select `virt5-gapause-lab` and click *Create VirtualMachine* → *From template*; select the *Fedora VM* tile.
+. Change the VM name to `gapause-demo-vm`, then click *Customize VirtualMachine* instead of quick create.
+. In the *Customize and create VirtualMachine* pane, open the *YAML* tab and add the guest-agent ping probe under the template spec's readiness probe — define `guestAgentPing: {}` in the VM's `spec.template.spec.readinessProbe` (per the https://kubevirt.io/user-guide/user_workloads/liveness_and_readiness_probes/[KubeVirt health-check documentation^]) — leaving the rest of the YAML unchanged.
+. Click *Create VirtualMachine* and wait for *Provisioning* → *Starting* → *Running*.
+. Set up the agent inside the guest from the UI: open the *Console* tab on the VM details page (click *Connect* if needed and log in with the credentials shown above the console window), then verify the QEMU guest agent is installed, enabled, and running inside the guest — this is a guest-OS step, not a cluster command; on Fedora, for example: `sudo dnf install -y qemu-guest-agent && sudo systemctl enable --now qemu-guest-agent`. The probe fails if the agent is not installed and enabled.
+
+==== Pause, update, and resume (UI)
+
+. Set the annotation through the web console's resource search and YAML editor (UI labels below follow the standard console layout — confirm exact labels on your version):
+.. Click the *Search* icon (magnifying glass) in the console masthead.
+.. In the *Resources* drop-down, select *VirtualMachineInstance*; in the *Project* drop-down, select `virt5-gapause-lab`.
+.. Click the `gapause-demo-vm` VMI object to open it, then click its *YAML* tab.
+.. In `metadata.annotations`, add the key `kubevirt.io/pause-guest-agent-probes` with value `"true"` (create the `annotations` block if the VMI has none). Preserve all other YAML.
+.. Click *Save*. The VMI details page should reflect the saved annotation.
+. The probes are now paused: `virt-launcher` returns immediate success for `GuestAgentPing` probes without contacting the guest agent, so a temporarily unavailable agent no longer causes the kubelet to restart the pod (which would destroy the running VM).
+. Perform the maintenance operations, such as the guest OS update, from the VM's *Console* tab. While the annotation is set, the VM is not restarted if the guest agent becomes temporarily unavailable.
+. *Before resuming*, confirm from the *Console* tab that the guest agent is installed, enabled, and healthy again inside the guest. Removing the annotation while the agent is still unavailable exposes the running VM to probe failures — and a failing `GuestAgentPing` liveness probe causes the kubelet to restart the pod, which destroys the running VM.
+. Resume probes by removing the annotation through the same UI path: *Search* → *VirtualMachineInstance* → project `virt5-gapause-lab` → `gapause-demo-vm` → *YAML* tab → delete the `kubevirt.io/pause-guest-agent-probes` line from `metadata.annotations` → *Save*.
+. Optional CLI alternative for both annotation steps (clearly optional — the UI path above is the primary route): from a terminal with cluster access, `oc annotate vmi gapause-demo-vm kubevirt.io/pause-guest-agent-probes=true -n virt5-gapause-lab` to pause, and `oc annotate vmi gapause-demo-vm kubevirt.io/pause-guest-agent-probes- -n virt5-gapause-lab` to resume.
+
+==== Verify
+
+* While paused: the VMI's *YAML* tab (via *Search* → *VirtualMachineInstance*) shows the annotation set, and the VM stays *Running* on its details page even while the agent is unavailable during the maintenance window.
+* After resuming: the annotation is gone from the VMI YAML, the VM is still running, and normal probe behavior resumes — with the agent healthy again, the `GuestAgentPing` probe succeeds as it did before the maintenance.
+* Optional CLI checks (read-only): `oc get vmi gapause-demo-vm -n virt5-gapause-lab -o jsonpath='{.metadata.annotations.kubevirt\.io/pause-guest-agent-probes}'` (returns `true` while paused), and the `virt-launcher` log line for the probe pause state: `oc logs -n virt5-gapause-lab virt-launcher-gapause-demo-vm-<id> -c compute | grep "probe pause state"`.
+
+==== Cleanup
+
+* Remove the annotation (final execution step) so probes resume normal operation — the annotation keeps probes paused indefinitely while it is set. No other resources are created by this task.
+* If the `GuestAgentPing` probe is no longer needed, remove the probe from the VM spec (VM details → *YAML* → delete the `guestAgentPing` entry) instead of relying on the annotation.
+* Stop the VM with the *Stop* control on the VM details page. This task created only the `virt5-gapause-lab` project, the `gapause-demo-vm` VM and its disks; delete the VM or have an administrator delete the disposable project when finished.
+
+Direct sources: https://docs.redhat.com/en/documentation/red_hat_openshift_virtualization/5.0/whats_new-virt_5_0_release_notes_content[Pause the guest agent probe during virtual machine updates — 5.0 release notes^] and the *Pause and resume guest agent ping probes* procedure in the virtualization monitoring documentation, mirrored at https://docs.okd.io/latest/virt/monitoring/virt-monitoring-vm-health.html[Virtual machine health checks^]. VM creation with YAML customization per the https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/creating-a-virtual-machine[OpenShift Virtualization creating-a-VM documentation (Customize VirtualMachine / YAML tab)^].
+
+[[virt5_5_1_draft]]
+== OpenShift Virtualization 5.1 — draft tasks for review
+
+[IMPORTANT]
+====
+Draft tasks for review — not verified for OpenShift Virtualization 5.1.
+
+The four tasks below are *candidate exercises* for the author and review team to run on an OpenShift Virtualization 5.1 environment. Their *release attribution, support status, UI labels, and actual behavior on 5.1 have not been verified*. Each reuses a procedure documented for an earlier release as a validation scenario and *does not claim any feature is new in, or generally available in, 5.1*. Validate, revise, or remove each task before publication. A task is ready to sit alongside the 5.0 tasks above only when its review checklist has been fully cleared.
+====
+
+[[virt5_51_hotplug_persistence]]
+=== Draft: hot-plug disk persistence across a VM restart
+
+*Candidate validation scenario; not a claim this feature is new in 5.1.* Base procedures: the console disk-add flow documented in xref:01-advance.adoc#add_disk[Adding a Hotplug Disk] and the 5.0 release note CNV-82742, which states that declaratively hot-plugged (non-ephemeral) volumes persist in the owner VM while ephemeral volumes are detached and do not persist. Use this scenario to check whether that persistence behavior holds on your 5.1 environment.
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* A usable storage class in the cluster (the template default is fine).
+
+==== Set up your own disposable VM (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-d1hotplug-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective, click *VirtualMachines*, select `virt5-d1hotplug-lab`, click *Create VirtualMachine* → *From template*, choose the *Fedora VM* tile, name it `d1-hotplug-vm`, and click *Quick create VirtualMachine*.
+. Wait for *Running*. Note the exact OpenShift Virtualization version under review (an administrator can read the installed operator versions with `oc get csv -n openshift-cnv`) so results can be attributed.
+
+==== Steps (UI)
+
+. On the `d1-hotplug-vm` details page, click the *Configuration* tab and select *Storage*.
+. Add an empty disk: click *Add* under *Disks* and select *Empty disk (blank)*.
+. In the dialog, name the disk `d1-review-disk`, set the size to 5 GiB, leave the other options at their defaults, and click *Save*. The disk appears in the list labelled *Persistent Hotplug*.
+. Confirm the guest sees the disk: open the *Console* tab on the VM details page (click *Connect* if needed, log in with the credentials above the console window) and run `lsblk` inside the guest — the new 5 GiB device appears.
+. Restart the VM from the UI: click *Restart* on the VM details page (or *Actions* → *Control* → *Restart*) and wait for it to report *Running* again.
+. Check *Configuration* → *Storage* in the console and run `lsblk` in the guest console again, and record whether `d1-review-disk` is still attached and visible in the guest.
+
+==== Expected results
+
+* *Expected, unobserved on 5.1:* the declaratively added (non-ephemeral) disk remains attached after the restart — still listed with the *Persistent Hotplug* label in *Configuration* → *Storage* and visible to the guest.
+* *Expected, unobserved on 5.1:* an ephemeral hot-plugged volume would not survive the restart. Do not interpret either outcome as a 5.1 feature claim — record the observed behavior in the review.
+
+==== Cleanup
+
+* Remove the disk from the VM's *Configuration* → *Storage* pane: click the options menu (⋮) on the `d1-review-disk` row and select *Detach*, then confirm. The detached disk still exists as a PVC; its removal is left to the project-level cleanup below rather than manual deletion here.
+* Stop the VM with the *Stop* control on the VM details page.
+* This task created only the `virt5-d1hotplug-lab` project, the `d1-hotplug-vm` VM, its boot disk, and the detached `d1-review-disk` PVC. Delete the VM (or have an administrator delete the disposable project) when the review is complete.
+
+==== Review checklist
+
+* *Release attribution:* confirm from the 5.1 release notes which release documents declarative hot-plug persistence and whether any feature-gate default changed.
+* *Support status:* confirm whether declarative hot-plug volumes are generally available or Technology Preview on 5.1.
+* *UI labels:* confirm the 5.1 console menu paths and button labels (*Configuration* → *Storage* → *Add* → *Empty disk (blank)*, *Save*, *Restart*, *Detach*).
+* *Actual behavior:* record the observed persistence result, the guest device name, and any console warnings.
+
+[[virt5_51_migration_observability]]
+=== Draft: live-migration observability and troubleshooting
+
+*Candidate validation scenario; not a claim this feature is new in 5.1.* Base procedures: the console compute-migration flow and migration-status displays documented in xref:01-advance.adoc#compute_rand[Compute Migration to a random node], and the `kubevirt_vmi_migration_*` metrics in *Observe* → *Metrics* documented in xref:04-ansible.adoc#vm_migration_progress[Migration Progress] (metrics documented for the 4.22 lab release). Use this scenario to check whether migration observability behaves the same on your 5.1 environment.
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* A 5.x environment with at least two schedulable nodes (or otherwise a live-migration-capable target).
+
+==== Set up your own disposable VM (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-d2migobs-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective, click *VirtualMachines*, select `virt5-d2migobs-lab`, click *Create VirtualMachine* → *From template*, choose the *Fedora VM* tile, name it `d2-migr-vm`, and click *Quick create VirtualMachine*.
+. Wait for *Running*. On the VM details page, note the current node in the *General* box so you can recognize the change later.
+
+==== Steps (UI)
+
+. Start a compute live migration from the console: on the `d2-migr-vm` details page, click the *Actions* menu, hover over *Migration*, and click *Compute*.
+. In the *Migrate VirtualMachine to a different Node* window, leave the default *Automatically selected Node* (or choose *Specific Node* and select a different node), and click *Migrate VirtualMachine*.
+. Watch the VM status change *Running* → *Migrating* → *Running* on the details page, and confirm in the *General* box that the VM now resides on a different node.
+. Open *Observe* → *Metrics* in the console and query the migration metrics documented for the 4.22 lab release:
++
+[source,promql]
+----
+kubevirt_vmi_migration_data_processed_bytes
+kubevirt_vmi_migration_data_remaining_bytes
+----
++
+As the migration progresses, the *processed* bytes series generally increases while the *remaining* bytes series decreases toward zero; the two series measure different quantities and do not converge to the same value.
+. Confirm the VM stays in the *Running* state throughout.
+. If a migration stalls or fails, inspect the VM in the UI: on the VM details page open the *Diagnostics* tab and read the *Status conditions* table; optionally check the *Events* tab on the details page.
+. Optional CLI checks (read-only, clearly optional — the UI paths above are primary): `oc get VirtualMachineInstanceMigration -w -n virt5-d2migobs-lab` to watch the migration object phase progression (the 5.0 documentation shows the phases *Scheduling*, *Scheduled*, *PreparingTarget*, *TargetReady*, *Running*, and *Succeeded*), and `oc describe vmi d2-migr-vm -n virt5-d2migobs-lab` for conditions.
+
+==== Expected results
+
+* *Expected, unobserved on 5.1:* the migration completes through the console with the VM *Running* before and after, on a different node.
+* *Expected, unobserved on 5.1:* both metric names still exist; as the migration progresses, the processed-bytes series generally increases and the remaining-bytes series decreases toward zero. If the names changed, record the 5.1 names in the review — this is exactly what the scenario is for.
+
+==== Cleanup
+
+* Stop the VM with the *Stop* control on the VM details page.
+* Completed migration records may remain in the project; removing them is an administrator action if a clean project is wanted: `oc delete VirtualMachineInstanceMigration <migration-name> -n virt5-d2migobs-lab` (optional CLI; there is no confirmed UI deletion path — confirm in review).
+* This task created only the `virt5-d2migobs-lab` project, the `d2-migr-vm` VM and its disks, and the migration record. Delete the VM or have an administrator delete the disposable project when finished.
+
+==== Review checklist
+
+* *Release attribution:* confirm from the 5.1 release notes whether the migration metrics and progress visibility are still documented, and for which release.
+* *Support status:* confirm live-migration metrics support on 5.1.
+* *UI labels:* confirm the 5.1 console paths (*Actions* → *Migration* → *Compute*; *Migrate VirtualMachine to a different Node* window; *Automatically selected Node* / *Specific Node*; *Observe* → *Metrics*; *Diagnostics* tab).
+* *Actual behavior:* record the observed status transitions, metric names and series behavior, and any stalled-migration diagnostics.
+
+[[virt5_51_template_lifecycle]]
+=== Draft: VM template lifecycle
+
+*Candidate validation scenario; not a claim this feature is new in 5.1.* Base evidence: the OpenShift Virtualization 5.0 release notes state that the `VirtualMachineTemplate` custom resource definitions are generally available in 5.0 with the `template.kubevirt.io/v1beta1` API group and a `VirtualMachineTemplateRequest` CRD (a template cannot be created from a VM that has never been started), and that creating a template from an existing VM *from the OpenShift Virtualization user interface* was listed as *Technology Preview* in 5.0 (the corresponding 4.22 release-note id is CNV-71192; the 5.0 extract places CNV-81577 adjacent to this entry — reviewer to confirm the exact id attribution). The 5.1 support status of both must be confirmed by the reviewer.
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* Console access to the 5.x environment.
+
+==== Set up your own disposable source VM (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-d3tmpl-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective, click *VirtualMachines*, select `virt5-d3tmpl-lab`, click *Create VirtualMachine* → *From template*, choose the *Fedora VM* tile, name it `d3-tmpl-src-vm`, and click *Quick create VirtualMachine*.
+. Wait for *Running*. The VM must have been started at least once — the 5.0 documentation states a template cannot be created from a VM that has never been started.
+. Stop the source VM so its data is consistent for template creation: click *Stop* on the VM details page (or *Actions* → *Control* → *Stop*) and wait for *Stopped*.
+
+==== Steps (UI)
+
+. In the Virtualization user interface, open *Virtualization* → *VirtualMachines* and click `d3-tmpl-src-vm` to open its details page.
+. Locate the template-creation action for the VM: open the VM's *Actions* (or options ⋮) menu on the details page and select the action that creates a template from the VM. *[UI LABEL UNVERIFIED — candidate path; the 5.0 release notes confirm this capability exists in the OpenShift Virtualization user interface as a Technology Preview feature, but the exact menu label ("Create template" or similar) and dialog fields require reviewer confirmation on 5.1.]*
+. Complete the creation dialog, naming the template `d3-tmpl-review` and keeping it in `virt5-d3tmpl-lab`. *[Dialog fields unverified — candidate labels.]*
+. Confirm the template object exists: open *Virtualization* → *Templates* in the side menu and find `d3-tmpl-review` in the template list for the project.
+. Create a derived VM from the template: open *Virtualization* → *Catalog*, click the *Template catalog* tab, click *All templates* (or filter by keyword) to find `d3-tmpl-review`, click its tile, and click *Quick create VirtualMachine*. Name the VM `d3-tmpl-derived-vm`. *[Whether a user-generated template appears in the catalog with a boot source, and whether the template page offers its own create-VM action, require reviewer confirmation.]*
+. Wait for the derived VM to reach *Running* (or record the observed outcome), and record which disk specification it inherited: open the derived VM's *Configuration* → *Storage*.
+
+==== Expected results
+
+* *Expected, unobserved on 5.1:* the template `d3-tmpl-review` is created from the previously started, stopped VM and is listed on the *Templates* page.
+* *Expected, unobserved on 5.1:* a VM created from the template starts and uses the template's disk specification.
+* *Expected, unobserved on 5.1:* the CLI reports the template object (`oc get virtualmachinetemplates -n virt5-d3tmpl-lab` — the `template.kubevirt.io/v1beta1` API group is documented as GA in 5.0; optional CLI check).
+
+==== Cleanup
+
+* Stop the derived VM with the *Stop* control on its details page.
+* Delete the task-created resources from the UI: delete `d3-tmpl-derived-vm` from the *VirtualMachines* list, and delete the `d3-tmpl-review` template from the *Virtualization* → *Templates* list (use the delete action on each row's options menu; exact delete labels follow the standard console layout — confirm on your version). Do not delete any other templates.
+* This task created only the `virt5-d3tmpl-lab` project, the `d3-tmpl-src-vm` VM and its disks, the `d3-tmpl-review` template, and the `d3-tmpl-derived-vm` VM. Have an administrator delete the disposable project when the review is complete.
+
+==== Review checklist
+
+* *Release attribution:* confirm from the 5.1 release notes the status of the `VirtualMachineTemplate` CRDs (GA in 5.0 at `template.kubevirt.io/v1beta1`) and the UI conversion flow (Technology Preview in 5.0; 4.22 id CNV-71192; 5.0 id attribution to CNV-81577 needs confirmation).
+* *Support status:* confirm the supported API version of the template CRDs on 5.1.
+* *UI labels:* confirm the exact 5.1 entry point for creating a template from a VM (Actions/options menu label), the dialog fields, whether the user template appears in *Catalog*, and the create-from-template flow.
+* *Actual behavior:* record whether template creation required the VM to have been started, whether stopping it first was required or advisable, the observed template object name, and whether the derived VM booted.
+
+[[virt5_51_alerts_health]]
+=== Draft: single-cluster virtualization alerts and component health
+
+*Candidate validation scenario; not a claim this feature is new in 5.1.* Base evidence: a customer-requested capability for managing *virtualization* alerts — not generic pod alerts — from the single cluster you operate, together with cluster and virtualization-component health, so you can tell whether a VM problem is a guest, storage, or cluster cause, and silence or act on the alert. The console surfaces used here are documented today: the https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/monitoring[OpenShift Virtualization monitoring documentation^] states that the *Home* → *Overview* page's *Status card* shows the overall health of OpenShift Virtualization based on alerts and conditions, that OpenShift Virtualization alerts are displayed in the *Virtualization* → *Overview* tab and in *Observe* → *Alerts*, and that the alerting UI at *Observe* → *Alerting* provides the *Alerts*, *Silences*, and *Alerting rules* pages. Whether this covers the requested feature's full scope on 5.1 is unverified — review checklist below. Cross-cluster alert management from a hub is explicitly a separate request and is out of scope here.
+
+[IMPORTANT]
+====
+*Draft status and safety:*
+
+- The feature mapping is from a cached internal feature summary; *live issue contents, current release targeting, and GA status are not verified*. Nothing here asserts 5.1 support or that any specific alert is firing on your cluster.
+- Do **not** create real failures to trigger alerts, and do **not** alter shared networking or storage. The hands-on path uses only alerts already firing on your cluster; if none are firing, use the documented fallback in the steps.
+- Silencing alerts affects real cluster notifications. The silence exercise is **opt-in and instructor-authorized**, narrowly scoped, and short-lived.
+====
+
+==== Prerequisites
+
+* A user account that can create projects and VMs in the web console.
+* For viewing alerts: access to *Observe* → *Alerting* (the monitoring documentation requires the `cluster-monitoring-view` cluster role for non-administrators; administrators have access).
+* For the optional, instructor-authorized silence exercise only: the `monitoring-alertmanager-edit` role (which permits creating and silencing alerts), in addition to `cluster-monitoring-view` — or cluster-administrator access. Your instructor grants this only if the silence exercise will run.
+* The Perses-based Virtualization dashboards (optional step) require the Cluster Observability Operator with the monitoring stack enabled — confirm with your administrator whether it is configured; skip the dashboards step if not.
+* No other task on this page is required; the disposable VM below is the only workload this task creates.
+
+==== Set up your own disposable VM (UI)
+
+. Log in to the OpenShift Container Platform web console with your lab user credentials.
+. Create the task's project: *Home* → *Projects* → *Create Project*, name it `virt5-alerts-lab`, click *Create* (or ask an administrator).
+. Switch to the Virtualization perspective, click *VirtualMachines*, select `virt5-alerts-lab`, click *Create VirtualMachine* → *From template*, choose the *Fedora VM* tile, name it `alerts-demo-vm`, and click *Quick create VirtualMachine*.
+. Wait for *Running*. The VM gives you a concrete object to cross-check alerts against; you trigger nothing.
+
+==== Steps (UI)
+
+. **Read overall health:** navigate to *Home* → *Overview* in the Administrator perspective and record what the *Status card* shows about the overall health of OpenShift Virtualization (documented as based on alerts and conditions; confirm the exact card labels on your console version).
+. **Read the virtualization alert list:** open *Virtualization* → *Overview* (alerts documented here) and *Observe* → *Alerting* → *Alerts* (the main alerts page). For each *currently firing* virtualization alert you find, record its name, severity, description, and the affected object from its labels (the alerting-rule names below tell you which names are virtualization-specific; *which of them is actually firing on your cluster must be observed, never assumed*).
+. **Map alerts to problem classes from the documented rule names:** the official https://docs.redhat.com/en/documentation/openshift_container_platform/5.0/html/virtualization/monitoring[virtualization runbook table^] documents rules including, by problem class —
++
+* *Migration:* `KubeVirtVMIExcessiveMigrations`.
+* *Storage:* `VMStorageClassWarning`, `PersistentVolumeFillingUp`, `CDIDefaultStorageClassDegraded`.
+* *Guest:* `GuestFilesystemAlmostOutOfSpace`, `GuestVCPUQueueHighWarning` / `GuestVCPUQueueHighCritical`, `KubeVirtVMGuestMemoryPressure`.
+* *Cluster components / I/O:* `VirtOperatorDown`, `VirtAPIDown`, `LowKVMNodesCount`, `NodeNetworkInterfaceDown`.
++
+Use the alert *name and labels* plus the *Status card* and component state to triage whether an observed VM problem points at the guest, storage, or the cluster. These are documented rule names, not a claim that any of them is firing in your environment.
+. **Cross-check the affected object:** for any firing alert whose affected object is in your project, open the VM's details page and compare against the *Events* tab and the *Diagnostics* tab's *Status conditions* table. Record whether the alert's description matches what the object reports — this distinguishes your observation from the rule's generic description.
+. **Open the linked runbook:** from the alert details (or the runbook table above), open the runbook for the alert — the documentation maintains them in the `openshift/runbooks` repository. Record the runbook's summary of cause and resolution for the observed alert.
+. **Optional — virtualization dashboards (only if the Cluster Observability Operator is configured):** open *Observe* → *Dashboards (Perses)* and record what the *Virtual Machines Inventory* and *Nodes Memory* dashboards show for your cluster (documented dashboards deployed by the HyperConverged Cluster Operator). Skip and note *not configured* otherwise.
+. **No-active-alert fallback:** if no virtualization alert is firing (the expected case on a clean lab cluster), do *not* manufacture one. Instead open *Observe* → *Alerting* → *Alerting rules* and filter to the virtualization rules (community-documented filter: label `kubernetes_operator_part_of=kubevirt` with source *Platform* — confirm the filter on your version), and record which virtualization rules exist, their severities, and their definitions. An inactive rule is evidence of coverage, *not* a firing alert — record it as such. Your instructor may additionally walk through a clearly labeled *instructor-provided example* alert from a controlled environment; treat anything instructor-provided as example material, not as a state of your cluster.
+
+==== Optional silence exercise — instructor-authorized only
+
+Skip this section entirely unless your instructor has explicitly authorized silencing a specific alert for this exercise. The approved alert must be one that is safe to mute for minutes — typically an instructor-controlled or task-environment alert — and the scope must never be broadened to a whole severity, namespace, or cluster. The procedure below follows the https://docs.redhat.com/en/documentation/monitoring_stack_for_red_hat_openshift/4.22/html/managing_alerts/managing-silences_managing-alerts-as-an-administrator[official silencing documentation^]:
+
+. In *Observe* → *Alerting* → *Alerts*, click the instructor-approved alert and select *Silence alert*. The *Silence alert* page opens with a default configuration matched to the chosen alert.
+. Keep the default label matchers exactly as generated — this is what keeps the silence narrow — and set the schedule to start immediately and the *shortest duration your instructor approves*; you must add a comment (for example: `virt5 alerts exercise — instructor-approved, expires automatically`).
+. Click *Silence* to save.
+. Verify on the *Silences* tab: exactly one new silence exists, its label matchers match only the approved alert, and its expiration is the short duration you set.
+. **If no safe instructor-approved alert is available**, open the *Silence alert* page for inspection only, click away without saving, and record explicitly: *silence not exercised*.
+
+==== Verify
+
+* You recorded the *Status card* health reading and the virtualization alert list as actually observed (including the honest *no virtualization alerts firing* case).
+* For any observed alert: severity, labels, affected object, cross-checked events/conditions, and the runbook you opened are recorded; rule names were used as a triage map, never asserted as firing.
+* If the silence exercise ran: the *Silences* tab shows exactly one task-created silence with the approved narrow scope and short expiration; if it did not run, your record says *silence not exercised*.
+
+==== Cleanup
+
+* If the silence exercise ran, expire only the silence you created: in *Observe* → *Alerting* → *Silences*, select its checkbox and click *Expire 1 silence* (or open the silence's details page and use *Actions* → *Expire silence*). Do not touch any other silence; expired silences cannot be deleted, only expired and later garbage-collected by the system.
+* Stop `alerts-demo-vm` with the *Stop* control on its details page. This task created only the `virt5-alerts-lab` project, the `alerts-demo-vm` VM and its disks, and (opt-in) the one expired silence. Note: the silence lives in the cluster-wide Alertmanager, outside your project — that is why its expiry is a separate, explicit step.
+
+==== Optional: Lightspeed-assisted explanation (only if configured)
+
+If your cluster has https://docs.redhat.com/en/documentation/red_hat_openshift_lightspeed/1.0/html/operate/ols-using-openshift-lightspeed[OpenShift Lightspeed^] configured (OpenShift Lightspeed Operator installed, a model provider connection and RBAC set up per its documentation, and any resource attachments your administrator enabled), you may use the Lightspeed assistant to *explain* an alert you observed — for example, a prompt grounded in the alert's labels and events: *"Explain the alert `<alert-name>` firing on `<affected-object>` in namespace `<namespace>`: what does it indicate for the virtualization stack, and what does the linked runbook recommend checking first?"* This subsection is optional and is not part of this task's acceptance. Rules: never paste secrets, credentials, or customer data into prompts — only alert names, labels, object names, and event text from this exercise; treat the answer as a possible explanation to be checked against the alert and its runbook, never as correct by default; Lightspeed does not remediate the cluster automatically, and nothing in this exercise asks it to. The assistant's console entry point and exact prompts are configuration-dependent — confirm on your version (see also Red Hat's https://redhat.com/en/interactive-demo/intelligent-operations-virtual-machines-openshift-lightspeed[virtualization-focused Lightspeed demo^] for the interaction pattern). Direct fetches of both URLs returned HTTP 403 during drafting; their contents are cited from search-result summaries only.
+
+==== Review checklist
+
+* *Release attribution:* confirm from the 5.1 release notes whether single-cluster virtualization alert management and cluster/component health are delivered, enhanced, or still planned on 5.1 (the cached internal summary targeted an earlier 5.1 outline — not verified).
+* *Support status:* confirm which of the surfaced UIs are GA vs Technology Preview on 5.1 (the Perses dashboards already document a Cluster Observability Operator dependency; the standalone observability controller is Technology Preview).
+* *UI labels:* confirm the 5.1 console paths and labels (*Home* → *Overview* *Status card*; *Virtualization* → *Overview*; *Observe* → *Alerting* → *Alerts/Silences/Alerting rules*; *Silence alert*; *Create silence*; *Expire silence*; *Dashboards (Perses)*).
+* *Actual behavior:* record which virtualization alerts and rules exist on the review cluster, one full triage (alert → object → events → runbook), and whether the silence flow was exercised end-to-end.
+
+[[virt5_wrapup]]
+== Wrap-up
+
+Every task on this page is self-contained: each one created its own project and disposable VMs from the catalog, performed its procedure through the web console UI, verified its results, and cleaned up only the resources it created.
+
+On this page you practiced day-2 tasks that are specific to OpenShift Virtualization 5.x:
+
+* Inserted and ejected CD-ROM media in a running VM with declarative hot plug, which is enabled by default in 5.0 (CNV-82742).
+* Hot swapped the secondary network of a running VM without a reboot (CNV-92410).
+* Ran a bulk storage-class migration plan that includes stopped VMs, keeping source volumes until the data was verified (CNV-81481, CNV-73500, CNV-68996).
+* Paused and resumed the guest-agent probe across a guest update with a VMI annotation (CNV-82132).
+
+You also have four *draft 5.1 validation scenarios* above — hot-plug disk persistence, live-migration observability, VM template lifecycle, and single-cluster virtualization alerts/component health (with an optional, instructor-authorized silence exercise and an optional Lightspeed-assisted explanation) — each with a review checklist for release attribution, support status, UI labels, and observed behavior. Clear a checklist before promoting any draft task alongside the 5.0 tasks, and continue with the newer-capability tasks in xref:04-ansible.adoc#recent_capabilities[Newer OpenShift Virtualization Capabilities] when you are ready for automation-focused exercises.
